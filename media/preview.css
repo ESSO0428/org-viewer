@@ -103,6 +103,16 @@ h6 { font-size: 0.95em; color: #6a9955; }
 .org-level-5 > .section-heading { z-index: 20; }
 .org-level-6 > .section-heading { z-index: 10; }
 
+/* Heading flash — brief highlight when navigating via TOC or anchor links */
+@keyframes heading-flash {
+  0%   { background-color: rgba(220, 220, 170, 0.25); }
+  100% { background-color: transparent; }
+}
+
+.heading-flash {
+  animation: heading-flash 1.5s ease-out;
+}
+
 /* Collapsed state: dim the heading slightly */
 .is-collapsed > .section-heading {
   opacity: 0.7;
@@ -216,6 +226,17 @@ pre code {
   background-color: rgba(128, 128, 128, 0.1);
   border-bottom-left-radius: 4px;
   text-transform: uppercase;
+}
+
+/* YAML frontmatter block (markdown ---...--- header) */
+.frontmatter {
+  margin-bottom: 1em;
+  border-left: 3px solid #569cd6;
+}
+
+.frontmatter pre {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 /* ═══════════════════════════════════════
@@ -622,6 +643,27 @@ del {
   opacity: 1;
 }
 
+/* Resize drag handle on right edge */
+.toc-resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 4px;
+  height: 100%;
+  cursor: col-resize;
+  background: transparent;
+  transition: background-color 0.15s;
+  z-index: 101;
+}
+
+.toc-resize-handle:hover {
+  background-color: var(--vscode-sash-hoverBorder, rgba(0, 122, 204, 0.6));
+}
+
+.doc-toc.toc-collapsed .toc-resize-handle {
+  display: none;
+}
+
 .toc-items {
   display: flex;
   flex-direction: column;
@@ -753,6 +795,90 @@ a.file-ref-org:hover {
   border-color: var(--vscode-panel-border, #555);
   font-weight: 600;
 }
+
+/* ═══════════════════════════════════════
+   Feedback Tab
+   ═══════════════════════════════════════ */
+.feedback-container {
+  padding: 0;
+}
+
+.feedback-page {
+  max-width: 560px;
+}
+
+.feedback-title {
+  font-size: 1.3em;
+  font-weight: 600;
+  color: var(--vscode-editor-foreground);
+  margin: 0 0 1em;
+  border: none;
+  padding: 0;
+}
+
+.feedback-note {
+  color: var(--vscode-editor-foreground);
+  line-height: 1.65;
+  margin-bottom: 2em;
+  opacity: 0.9;
+}
+
+.feedback-note p {
+  margin: 0 0 0.8em;
+}
+
+.feedback-note code {
+  font-size: 0.9em;
+}
+
+.feedback-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.feedback-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--vscode-panel-border, #333);
+  cursor: pointer;
+  text-decoration: none;
+  color: var(--vscode-editor-foreground);
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.feedback-link:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+  border-color: var(--vscode-panel-border, #555);
+  text-decoration: none;
+}
+
+.feedback-link-icon {
+  font-size: 1.5em;
+  flex-shrink: 0;
+}
+
+.feedback-link-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.feedback-link-text strong {
+  font-size: 0.95em;
+}
+
+.feedback-link-desc {
+  font-size: 0.8em;
+  color: var(--vscode-descriptionForeground, #888);
+}
+
+.feedback-link-bug:hover { border-color: #f44747; }
+.feedback-link-feature:hover { border-color: #dcdcaa; }
+.feedback-link-general:hover { border-color: #4fc1ff; }
 
 /* ═══════════════════════════════════════
    Doc Map Container

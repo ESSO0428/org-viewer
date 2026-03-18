@@ -55,13 +55,21 @@ export class PreviewManager {
 
     const column = beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active;
 
+    const localRoots = [vscode.Uri.joinPath(this.extensionUri, "media")];
+    // Allow loading images from the document's directory and workspace folders
+    const docDir = vscode.Uri.joinPath(document.uri, "..");
+    localRoots.push(docDir);
+    for (const folder of vscode.workspace.workspaceFolders ?? []) {
+      localRoots.push(folder.uri);
+    }
+
     const panel = vscode.window.createWebviewPanel(
       "docPreview",
       `Preview: ${fileName(document)}`,
       column,
       {
         enableScripts: true,
-        localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "media")],
+        localResourceRoots: localRoots,
       }
     );
 
@@ -120,6 +128,8 @@ export class PreviewManager {
           html,
           raw: TEMPLATE_ORG,
         });
+      } else if (message.command === "openExternal" && message.url) {
+        await vscode.env.openExternal(vscode.Uri.parse(message.url));
       } else if (message.command === "copyToClipboard") {
         await vscode.env.clipboard.writeText(message.text);
         panel.webview.postMessage({ command: "clipboardCopied" });
@@ -212,7 +222,8 @@ export class PreviewManager {
     document: vscode.TextDocument
   ): Promise<void> {
     const rawText = document.getText();
-    const html = await parseToHtml(rawText, document.languageId);
+    let html = await parseToHtml(rawText, document.languageId);
+    html = rewriteImageSrcs(html, panel.webview, document.uri);
     const tokens = countTokens(rawText);
     const docUri = document.uri.toString();
     const currentFile = vscode.workspace.asRelativePath(document.uri, false);
@@ -242,7 +253,7 @@ function buildWebviewHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'none'; style-src ${webview.cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}';"
+    content="default-src 'none'; img-src ${webview.cspSource}; style-src ${webview.cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}';"
   />
   <link rel="stylesheet" href="${cssUri}" />
   <title>Doc Preview</title>
@@ -266,4 +277,28 @@ function fileName(doc: vscode.TextDocument): string {
 
 function escapeAttr(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+}
+
+/**
+ * Rewrite <img src="..."> in the generated HTML so that relative paths
+ * are converted to webview-safe URIs (vscode-webview-resource:).
+ */
+function rewriteImageSrcs(
+  html: string,
+  webview: vscode.Webview,
+  documentUri: vscode.Uri
+): string {
+  const docDir = vscode.Uri.joinPath(documentUri, "..");
+  return html.replace(
+    /(<img\b[^>]*?\bsrc=["'])([^"']+)(["'])/gi,
+    (_match, prefix, src, suffix) => {
+      // Skip data URIs and already-absolute webview URIs
+      if (src.startsWith("data:") || src.startsWith("https:") || src.startsWith("http:")) {
+        return `${prefix}${src}${suffix}`;
+      }
+      const imgUri = vscode.Uri.joinPath(docDir, src);
+      const webviewUri = webview.asWebviewUri(imgUri);
+      return `${prefix}${webviewUri}${suffix}`;
+    }
+  );
 }

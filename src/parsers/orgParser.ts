@@ -77,11 +77,31 @@ const processor = unified()
   .use(rehypeStringify, { allowDangerousHtml: true });
 
 /**
+ * If the org text starts with YAML frontmatter (---\n...\n---),
+ * wrap it in a #+BEGIN_SRC yaml block so the parser renders it
+ * as a syntax-highlighted code block instead of garbled text.
+ */
+function wrapYamlFrontmatter(text: string): string {
+  if (!text.startsWith("---\n") && !text.startsWith("---\r\n")) {
+    return text;
+  }
+  // Find the closing --- (must be on its own line)
+  const endMatch = text.match(/\r?\n---\s*(\r?\n|$)/);
+  if (!endMatch || endMatch.index === undefined) {
+    return text;
+  }
+  const endPos = endMatch.index + endMatch[0].length;
+  const yamlContent = text.slice(4, endMatch.index); // skip opening ---\n
+  const rest = text.slice(endPos);
+  return `#+BEGIN_SRC yaml\n${yamlContent}\n#+END_SRC\n${rest}`;
+}
+
+/**
  * Parse Org-mode text and return an HTML string.
  */
 export async function orgToHtml(orgText: string): Promise<string> {
   try {
-    const result = await processor.process(orgText);
+    const result = await processor.process(wrapYamlFrontmatter(orgText));
     return String(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

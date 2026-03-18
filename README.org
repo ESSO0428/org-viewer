@@ -1,5 +1,5 @@
 #+TITLE: Org Viewer — Developer Reference
-#+DATE: 2026-02-11
+#+DATE: 2026-03-10
 
 * Overview
 
@@ -10,12 +10,12 @@ VS Code extension for live-previewing .org (Emacs Org-mode) and .md (Markdown) f
 | Path | Purpose |
 |------|---------|
 | src/extension.ts | Entry point: activate(), command registration, debounced change handler |
-| src/preview.ts | PreviewManager class: WebviewPanel lifecycle, messaging, token counting |
+| src/preview.ts | PreviewManager class: WebviewPanel lifecycle, messaging, token counting, image rewriting |
 | src/parsers/index.ts | Parser dispatch: routes languageId to the correct parser |
-| src/parsers/orgParser.ts | Org pipeline: uniorg-parse → orgMetadata → uniorg-rehype → rehype-raw → rehype-stringify |
+| src/parsers/orgParser.ts | Org pipeline: uniorg-parse → orgMetadata → uniorg-rehype → rehype-raw → rehype-slug → rehype-stringify |
 | src/parsers/orgMetadata.ts | Custom uniorg plugin for metadata, checkboxes, display math, drawers, CLOCK |
-| src/parsers/mdParser.ts | Markdown pipeline: remark-parse → remark-gfm → remark-rehype → rehype-raw → rehype-stringify |
-| src/webview.ts | Browser-side: highlight.js, collapsible sections, TOC, sticky headings, file ref detection, doc map, template view |
+| src/parsers/mdParser.ts | Markdown pipeline: remark-parse → remark-gfm → remark-rehype → rehype-raw → rehype-slug → rehype-stringify |
+| src/webview.ts | Browser-side: highlight.js, collapsible sections, TOC, sticky headings, file ref detection, anchor links, doc map, template view |
 | src/templateContent.ts | Embedded documentation philosophy template (.org text constant) |
 | src/tokenCount.ts | Token counting via gpt-tokenizer (cl100k_base encoding) |
 | src/util.ts | getNonce(), getUri() helpers |
@@ -23,7 +23,7 @@ VS Code extension for live-previewing .org (Emacs Org-mode) and .md (Markdown) f
 | media/preview.js | Bundled webview script (built from src/webview.ts by esbuild) |
 | esbuild.js | Dual-target bundler: extension (Node.js/CJS) + webview (browser/IIFE) + tests |
 | test/ | Mocha test suite bundled through esbuild |
-| demo/ | .org test files (~2700 lines) + .md test files for markdown preview |
+| demo/ | .org and .md test files; structured into demo/parsers/ and demo/webview/ subdirectories (~3300 lines total) |
 
 * Architecture
 
@@ -46,6 +46,7 @@ raw text → dispatch ┤                                                      �
   → uniorg-rehype          (uniorg AST → hast/HTML AST)
   → rehype-raw             (processes raw HTML nodes, with passThrough for unknown types)
   → rehypeCleanUnknownNodes (strips any remaining non-standard nodes before serialization)
+  → rehype-slug             (adds id= attributes to headings for anchor navigation)
   → rehype-stringify        (hast → HTML string)
 #+END_EXAMPLE
 
@@ -57,6 +58,7 @@ raw text → dispatch ┤                                                      �
   → remark-gfm             (GitHub-Flavored Markdown: tables, task lists, strikethrough)
   → remark-rehype          (mdast → hast/HTML AST)
   → rehype-raw             (processes raw HTML in markdown)
+  → rehype-slug             (adds id= attributes to headings for anchor navigation)
   → rehype-stringify        (hast → HTML string)
 #+END_EXAMPLE
 
@@ -74,6 +76,8 @@ HTML in webview
   → buildViewToggle()      (Preview / Doc Map toggle bar)
   → setupScrollSpy()       (highlights active heading in TOC as user scrolls)
   → setupMessageListener() (receives Doc Map data from extension host)
+  → setupAnchorLinks()     (intercepts #anchor clicks, expands collapsed sections, scrolls to target)
+  → restoreTocState()      (restores TOC collapsed/expanded state from vscode.getState())
 #+END_EXAMPLE
 
 ** Custom Plugin: orgMetadata.ts
@@ -101,7 +105,8 @@ Runs at the uniorg AST level (before conversion to HTML). Handles features that 
 | Token counting | Counts via gpt-tokenizer, embeds as data attribute |
 | File navigation | Handles webview messages to open .org/.md references in editor |
 | Doc Map discovery | Scans workspace for .org files, classifies by layer, counts tokens per file, sends to webview |
-| CSP | Nonces for both styles and scripts |
+| Image rewriting | rewriteImageSrcs() rewrites relative img src paths to webview-safe URIs |
+| CSP | Nonces for styles and scripts; img-src whitelist for webview resources |
 
 ** Template Tab (preview.ts + webview.ts + templateContent.ts)
 
@@ -127,7 +132,7 @@ Each file shows its token count (cl100k estimate) right-aligned in monospace. Se
 
 ** TOC Sidebar (webview.ts)
 
-The Table of Contents sidebar is collapsible. A =«= button in the header collapses the sidebar to a narrow 28px strip, shifting the preview content left with a smooth transition. Click =»= to expand back to the full 180px width. The collapsed state hides the TOC items and token count badge.
+The Table of Contents sidebar is collapsible. A =«= button in the header collapses the sidebar to a narrow 28px strip, shifting the preview content left with a smooth transition. Click =»= to expand back to the full 180px width. The collapsed state hides the TOC items and token count badge. The collapse state is persisted across file switches using =vscode.getState()= / =vscode.setState()=.
 
 ** File Reference Detection (webview.ts)
 
@@ -149,6 +154,7 @@ The Table of Contents sidebar is collapsible. A =«= button in the header collap
 | remark-gfm | GitHub-Flavored Markdown support (tables, task lists, strikethrough) |
 | remark-rehype | Converts mdast to hast (HTML AST) |
 | rehype-raw | Processes raw HTML nodes in the hast tree |
+| rehype-slug | Adds id attributes to headings for anchor navigation |
 | rehype-stringify | Serializes hast to HTML string |
 | unified | Pipeline orchestrator |
 | highlight.js | Syntax highlighting for code blocks in the webview |
@@ -263,4 +269,4 @@ vsce publish          # Push to Marketplace (needs Azure PAT)
 - Radio targets don't auto-link subsequent mentions
 
 ---
-/Last Updated/: 2026-02-28
+/Last Updated/: 2026-03-10

@@ -10,7 +10,8 @@
  * 5. File reference detection and styling
  * 6. Clickable .org file references (opens in editor)
  * 7. Doc Map toggle — workspace .org file tree view
- * 8. Template tab — documentation philosophy with copy-to-clipboard
+ * 8. Heading flash animation on TOC/anchor navigation
+ * 9. Template tab — documentation philosophy with copy-to-clipboard
  */
 
 import hljs from "highlight.js/lib/common";
@@ -18,8 +19,14 @@ import hljs from "highlight.js/lib/common";
 // VS Code webview API for messaging back to the extension host
 declare function acquireVsCodeApi(): {
   postMessage(msg: unknown): void;
+  getState(): unknown;
+  setState(state: unknown): void;
 };
 const vscode = acquireVsCodeApi();
+
+interface WebviewState {
+  tocCollapsed?: boolean;
+}
 
 document.addEventListener("DOMContentLoaded", () => {
   highlightCode();
@@ -31,6 +38,7 @@ document.addEventListener("DOMContentLoaded", () => {
   setupScrollSpy();
   setupMessageListener();
   setupAnchorLinks();
+  restoreTocState();
 });
 
 // ─── 1. Code Syntax Highlighting ─────────────────────────────────
@@ -274,6 +282,10 @@ function buildToc(): void {
     document.body.classList.toggle("toc-collapsed", collapsed);
     collapseBtn.textContent = collapsed ? "\u00BB" : "\u00AB"; // » or «
     collapseBtn.title = collapsed ? "Expand sidebar" : "Collapse sidebar";
+    // Persist collapse state across file switches
+    const state = (vscode.getState() as WebviewState) || {};
+    state.tocCollapsed = collapsed;
+    vscode.setState(state);
   });
   header.appendChild(collapseBtn);
 
@@ -298,13 +310,41 @@ function buildToc(): void {
     item.title = text;
     item.addEventListener("click", (e) => {
       e.preventDefault();
-      heading.scrollIntoView({ behavior: "smooth", block: "start" });
+      heading.scrollIntoView({ behavior: "smooth", block: "center" });
+      flashHeading(heading);
     });
 
     list.appendChild(item);
   });
 
   nav.appendChild(list);
+
+  // Drag handle for resizing the TOC width (non-persistent)
+  const resizeHandle = document.createElement("div");
+  resizeHandle.className = "toc-resize-handle";
+  nav.appendChild(resizeHandle);
+
+  let resizing = false;
+  resizeHandle.addEventListener("mousedown", (e) => {
+    if (nav.classList.contains("toc-collapsed")) return;
+    e.preventDefault();
+    resizing = true;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!resizing) return;
+    const newWidth = Math.max(140, Math.min(e.clientX, 480));
+    nav.style.width = `${newWidth}px`;
+    document.body.style.marginLeft = `${newWidth + 16}px`;
+  });
+  document.addEventListener("mouseup", () => {
+    if (!resizing) return;
+    resizing = false;
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+  });
+
   document.body.insertBefore(nav, document.body.firstChild);
   document.body.classList.add("has-toc");
 }
@@ -344,9 +384,15 @@ function buildViewToggle(): void {
   templateBtn.textContent = "Template";
   templateBtn.setAttribute("data-view", "template");
 
+  const feedbackBtn = document.createElement("button");
+  feedbackBtn.className = "view-toggle-btn";
+  feedbackBtn.textContent = "Feedback";
+  feedbackBtn.setAttribute("data-view", "feedback");
+
   bar.appendChild(previewBtn);
   bar.appendChild(mapBtn);
   bar.appendChild(templateBtn);
+  bar.appendChild(feedbackBtn);
 
   // Insert before the article
   article.parentElement?.insertBefore(bar, article);
@@ -365,7 +411,25 @@ function buildViewToggle(): void {
   templateContainer.innerHTML = `<div class="doc-map-loading">Loading template...</div>`;
   mapContainer.parentElement?.insertBefore(templateContainer, mapContainer.nextSibling);
 
-  const allBtns = [previewBtn, mapBtn, templateBtn];
+  // Create the feedback container (hidden initially)
+  const feedbackContainer = document.createElement("div");
+  feedbackContainer.className = "feedback-container";
+  feedbackContainer.style.display = "none";
+  feedbackContainer.innerHTML = buildFeedbackPage();
+  templateContainer.parentElement?.insertBefore(feedbackContainer, templateContainer.nextSibling);
+
+  // Attach click handlers for feedback links (they open in browser)
+  feedbackContainer.querySelectorAll<HTMLElement>("[data-external-url]").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      const url = el.dataset.externalUrl;
+      if (url) {
+        vscode.postMessage({ command: "openExternal", url });
+      }
+    });
+  });
+
+  const allBtns = [previewBtn, mapBtn, templateBtn, feedbackBtn];
 
   function activateTab(activeBtn: HTMLButtonElement) {
     for (const btn of allBtns) btn.classList.remove("active");
@@ -373,6 +437,7 @@ function buildViewToggle(): void {
     (article as HTMLElement).style.display = "none";
     mapContainer.style.display = "none";
     templateContainer.style.display = "none";
+    feedbackContainer.style.display = "none";
   }
 
   previewBtn.addEventListener("click", () => {
@@ -399,6 +464,55 @@ function buildViewToggle(): void {
       vscode.postMessage({ command: "getTemplate" });
     }
   });
+
+  feedbackBtn.addEventListener("click", () => {
+    activateTab(feedbackBtn);
+    feedbackContainer.style.display = "";
+  });
+}
+
+function buildFeedbackPage(): string {
+  const repoBase = "https://github.com/Joh4nn3s-00/org-viewer";
+  let html = `<div class="feedback-page">`;
+
+  html += `<h2 class="feedback-title">Hi, thanks for using Org Viewer</h2>`;
+
+  html += `<div class="feedback-note">`;
+  html += `<p>I'm <strong>Johannes</strong>, a solo developer. I originally built this extension `;
+  html += `for a pretty niche use case — writing structured <code>.org</code> documentation that `;
+  html += `AI coding agents can read and navigate.</p>`;
+  html += `<p>That said, the Org Mode ecosystem is broad. Some people use <code>.org</code> files `;
+  html += `for note-taking, academic writing, math, project management, literate programming, `;
+  html += `and all sorts of things I probably haven't thought of.</p>`;
+  html += `<p>If you're using this extension in a way I didn't anticipate, I'd love to hear about it. `;
+  html += `Your feedback helps me understand what matters and where to focus next.</p>`;
+  html += `</div>`;
+
+  html += `<div class="feedback-actions">`;
+  html += `<a class="feedback-link feedback-link-bug" data-external-url="${repoBase}/issues/new?template=bug_report.yml">`;
+  html += `<span class="feedback-link-icon">&#128027;</span>`;
+  html += `<span class="feedback-link-text">`;
+  html += `<strong>Report a Bug</strong>`;
+  html += `<span class="feedback-link-desc">Something broken or not rendering correctly</span>`;
+  html += `</span></a>`;
+
+  html += `<a class="feedback-link feedback-link-feature" data-external-url="${repoBase}/issues/new?template=feature_request.yml">`;
+  html += `<span class="feedback-link-icon">&#128161;</span>`;
+  html += `<span class="feedback-link-text">`;
+  html += `<strong>Request a Feature</strong>`;
+  html += `<span class="feedback-link-desc">Suggest something new or an improvement</span>`;
+  html += `</span></a>`;
+
+  html += `<a class="feedback-link feedback-link-general" data-external-url="${repoBase}/issues/new">`;
+  html += `<span class="feedback-link-icon">&#128172;</span>`;
+  html += `<span class="feedback-link-text">`;
+  html += `<strong>General Feedback</strong>`;
+  html += `<span class="feedback-link-desc">Share how you use Org Viewer or just say hi</span>`;
+  html += `</span></a>`;
+  html += `</div>`;
+
+  html += `</div>`;
+  return html;
 }
 
 // ─── 7. Message Listener (Doc Map + Template Data) ───────────────
@@ -633,7 +747,19 @@ function esc(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
-// ─── 8. Scroll Spy ──────────────────────────────────────────────
+// ─── 8. Heading Flash Animation ──────────────────────────────────
+
+function flashHeading(el: HTMLElement): void {
+  el.classList.remove("heading-flash");
+  // Force reflow so re-adding the class restarts the animation
+  void el.offsetWidth;
+  el.classList.add("heading-flash");
+  el.addEventListener("animationend", () => {
+    el.classList.remove("heading-flash");
+  }, { once: true });
+}
+
+// ─── 9. Scroll Spy ──────────────────────────────────────────────
 
 function setupScrollSpy(): void {
   const headings = document.querySelectorAll<HTMLElement>(".section-heading");
@@ -674,15 +800,26 @@ function updateActiveTocItem(headings: NodeListOf<HTMLElement>): void {
     const id = current.getAttribute("data-toc-id");
     const tocItem = document.querySelector(
       `.toc-item[data-toc-id="${id}"]`
-    );
+    ) as HTMLElement | null;
     if (tocItem) {
       tocItem.classList.add("active");
-      tocItem.scrollIntoView({ block: "nearest" });
+      // Scroll the TOC container directly to keep the active item visible
+      // without affecting the main document scroll position
+      const tocItems = tocItem.closest(".toc-items") as HTMLElement | null;
+      const tocNav = tocItem.closest(".doc-toc") as HTMLElement | null;
+      if (tocNav) {
+        const navRect = tocNav.getBoundingClientRect();
+        const itemRect = tocItem.getBoundingClientRect();
+        // If the active item is outside the visible area of the TOC, scroll it into view
+        if (itemRect.top < navRect.top || itemRect.bottom > navRect.bottom) {
+          tocNav.scrollTop += itemRect.top - navRect.top - navRect.height / 2 + itemRect.height / 2;
+        }
+      }
     }
   }
 }
 
-// ─── 9. Internal Anchor Links ────────────────────────────────────
+// ─── 10. Internal Anchor Links ───────────────────────────────────
 
 function setupAnchorLinks(): void {
   document.addEventListener("click", (e) => {
@@ -713,6 +850,27 @@ function setupAnchorLinks(): void {
       ancestor = ancestor.parentElement?.closest(".doc-section") ?? null;
     }
 
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    // Flash the target heading if it's a section heading
+    const heading = target.closest(".doc-section")?.querySelector(":scope > .section-heading") as HTMLElement | null;
+    flashHeading(heading || target);
   });
+}
+
+// ─── 11. Restore TOC Collapse State ─────────────────────────────
+
+function restoreTocState(): void {
+  const state = vscode.getState() as WebviewState | undefined;
+  if (!state?.tocCollapsed) return;
+
+  const nav = document.querySelector(".doc-toc");
+  if (!nav) return;
+
+  nav.classList.add("toc-collapsed");
+  document.body.classList.add("toc-collapsed");
+  const collapseBtn = nav.querySelector(".toc-collapse-btn");
+  if (collapseBtn) {
+    collapseBtn.textContent = "\u00BB"; // »
+    collapseBtn.title = "Expand sidebar";
+  }
 }

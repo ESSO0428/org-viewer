@@ -1,0 +1,96 @@
+#+TITLE: Org Viewer — Architecture
+#+DATE: 2026-03-10
+
+* System Design
+
+VS Code extension with two runtime contexts connected by message passing:
+
+| Context | Runtime | Entry Point | Role |
+|---------|---------|-------------|------|
+| Extension Host | Node.js | src/extension.ts | Parser pipelines, file I/O, token counting, panel lifecycle |
+| Webview | Browser (iframe) | src/webview.ts | DOM restructuring, highlight.js, TOC, Doc Map UI, anchor links |
+
+Communication: extension host sends HTML + metadata via =webview.postMessage()=. Webview sends navigation requests back via =acquireVsCodeApi().postMessage()=.
+
+* Tech Stack
+
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| TypeScript | 5.x | Source language for both contexts |
+| esbuild | 0.x | Dual-target bundler (Node.js CJS + browser IIFE) |
+| unified | 11.x | Pipeline orchestrator for both parsers |
+| uniorg-parse | 1.x | Org-mode text → uniorg AST |
+| remark-parse | 11.x | Markdown text → mdast |
+| rehype-raw | 7.x | Processes raw HTML in AST trees |
+| rehype-slug | 6.x | Adds id= attributes to headings |
+| highlight.js | 11.x | Syntax highlighting (common bundle, ~40 languages) |
+| gpt-tokenizer | 2.x | Token counting (cl100k_base encoding) |
+
+* Data Flow
+
+** Parsing (Extension Host)
+
+#+BEGIN_EXAMPLE
+                    ┌─ org:  uniorg-parse → orgMetadata → uniorg-rehype ─┐
+raw text → dispatch ┤                                                      ├→ rehype-raw → rehype-slug → rehype-stringify → HTML
+                    └─ md:   remark-parse → remark-gfm → remark-rehype  ─┘
+#+END_EXAMPLE
+
+The org pipeline has two extra steps between rehype-raw and rehype-slug: =rehypeCleanUnknownNodes= (strips non-standard nodes) runs after rehype-raw with =passThrough= for 12 node types that uniorg-rehype doesn't handle.
+
+After parsing, =rewriteImageSrcs()= post-processes the HTML to convert relative =<img src>= paths to webview-safe URIs.
+
+** Rendering (Webview)
+
+#+BEGIN_EXAMPLE
+HTML → highlight.js → buildSections → setStickyOffsets → linkifyFileReferences
+     → buildToc → buildViewToggle → setupScrollSpy → setupMessageListener
+     → setupAnchorLinks → restoreTocState
+#+END_EXAMPLE
+
+All DOM restructuring happens client-side. The parser output is clean HTML; the webview script adds collapsible sections, sticky headings, TOC sidebar, and file reference styling.
+
+* Key Decisions
+
+| Decision | Choice | Rationale | Constraints |
+|----------|--------|-----------|-------------|
+| Parser architecture | Dual pipeline with shared dispatch | Single webview layer for both formats; parsers isolated in src/parsers/ | Adding a new format requires a new parser + dispatch entry |
+| Org parser | uniorg over orga | Better unified ecosystem integration, more complete Org-mode parsing | uniorg-rehype silently drops several node types — requires orgMetadata plugin |
+| orgMetadata plugin | Custom uniorg AST transform before uniorg-rehype | Intercepts at AST level; won't break on library updates | Must stay in sync with uniorg-rehype's handling |
+| Sub/superscripts | useSubSuperscripts: false | Prevents false positives on underscores; trust LaTeX for real subscripts | Users must use LaTeX syntax for sub/superscripts |
+| Bundler | esbuild dual-target | Two bundles from one config; faster than webpack | No HMR, but watch mode is fast enough |
+| DOM restructuring | Client-side in webview | Keeps parser output clean; all formatting is progressive enhancement | Adds webview script weight (~30KB bundled) |
+| Syntax highlighting | highlight.js common bundle | ~40 languages vs 190+ full bundle; keeps webview lean | Missing languages won't highlight |
+| Sticky headings | Pixel offsets via offsetHeight | Accurate regardless of font size or zoom level | Requires recalculation on content changes |
+| Token counting | gpt-tokenizer cl100k_base | LLM context budget awareness for documentation files | Approximation — actual token counts vary by model |
+| Doc Map scope | .org files only | .org files are primary LLM documentation; avoids noise from .md files | Users expecting .md in Doc Map will be surprised |
+| Keybindings | .org files only | Avoids conflicting with VS Code's built-in markdown preview keybindings | .md preview only accessible via command palette |
+| TOC state | vscode.getState/setState | Persists collapse state across file switches without filesystem writes | State lost on extension reload |
+| Image handling | rewriteImageSrcs post-processing | Rewrites relative paths to vscode-webview-resource URIs after parsing | Only handles img tags; other resource types not rewritten |
+| CSP policy | Nonces for styles/scripts + img-src whitelist | Prevents XSS while allowing webview resource loading | External images blocked by CSP |
+
+* Module Responsibilities
+
+| Module | Files | Key Responsibility |
+|--------|-------|--------------------|
+| Extension core | extension.ts | Command registration, debounced change handler, activation |
+| Preview manager | preview.ts | Panel lifecycle, parser dispatch, Doc Map discovery, image rewriting, template handling |
+| Org parser | parsers/orgParser.ts, parsers/orgMetadata.ts | Org text → HTML via uniorg pipeline + custom metadata plugin |
+| Markdown parser | parsers/mdParser.ts | Markdown text → HTML via remark pipeline |
+| Parser dispatch | parsers/index.ts | Routes languageId to correct parser |
+| Webview | webview.ts | DOM enhancement: sections, TOC, sticky headings, file refs, anchor links, Doc Map/Template UI |
+| Template | templateContent.ts | Embedded .org template string constant |
+| Token counter | tokenCount.ts | cl100k_base token counting via gpt-tokenizer |
+| Utilities | util.ts | getNonce(), getUri() helpers |
+
+* Security Model
+
+CSP header on every webview:
+- =default-src 'none'= — deny all by default
+- =style-src= — extension styles via nonce
+- =script-src= — extension scripts via nonce
+- =img-src= — webview resource URIs only
+- =localResourceRoots= — media dir + document dir + workspace folders
+
+---
+/Last Updated/: 2026-03-10

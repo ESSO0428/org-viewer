@@ -1,13 +1,32 @@
 import { unified } from "unified";
 import remarkParse from "remark-parse";
+import remarkFrontmatter from "remark-frontmatter";
 import remarkGfm from "remark-gfm";
 import remarkRehype from "remark-rehype";
 import rehypeRaw from "rehype-raw";
 import rehypeSlug from "rehype-slug";
 import rehypeStringify from "rehype-stringify";
 
+/**
+ * Remark plugin that converts parsed YAML frontmatter nodes into
+ * styled HTML code blocks so they render with syntax highlighting.
+ */
+function remarkRenderFrontmatter() {
+  return (tree: any) => {
+    for (const node of tree.children) {
+      if (node.type === "yaml") {
+        node.type = "html";
+        node.value =
+          `<div class="frontmatter"><pre><code class="language-yaml">${escapeHtml(node.value)}</code></pre></div>`;
+      }
+    }
+  };
+}
+
 const processor = unified()
   .use(remarkParse)
+  .use(remarkFrontmatter, ["yaml"])
+  .use(remarkRenderFrontmatter)
   .use(remarkGfm)
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
