@@ -1,11 +1,11 @@
 import * as vscode from "vscode";
 import { PreviewManager } from "./preview";
-import { SUPPORTED_LANGUAGES } from "./parsers";
+import { getFormat } from "./parsers";
 
 const UPDATE_DEBOUNCE_MS = 300;
 
 function isSupported(doc: vscode.TextDocument): boolean {
-  return SUPPORTED_LANGUAGES.has(doc.languageId);
+  return getFormat(doc) !== null;
 }
 
 /**

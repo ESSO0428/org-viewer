@@ -31,6 +31,14 @@ suite("Preview Panel Test Suite", () => {
       .flatMap((group) => group.tabs)
       .filter((tab) => tab.input instanceof vscode.TabInputWebview);
 
+  test("should preview Markdown files that have another language", async () => {
+    await open("a.md");
+    const { document } = vscode.window.activeTextEditor!;
+    await vscode.languages.setTextDocumentLanguage(document, "plaintext");
+    await previewToSide();
+    assert.deepStrictEqual(previews().map((tab) => tab.label), ["Preview: a.md"]);
+  });
+
   test("should reopen a preview that was closed after following another file", async () => {
     await open("a.md");
     await previewToSide();

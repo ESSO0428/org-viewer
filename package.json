@@ -75,18 +75,18 @@
       "editor/title": [
         {
           "command": "orgViewerCommunity.showPreviewToSide",
-          "when": "resourceLangId == org || resourceLangId == markdown",
+          "when": "resourceLangId == org || resourceLangId == markdown || resourceExtname =~ /^\\.(org|md|markdown)$/i",
           "group": "navigation"
         }
       ],
       "commandPalette": [
         {
           "command": "orgViewerCommunity.showPreview",
-          "when": "resourceLangId == org || resourceLangId == markdown"
+          "when": "resourceLangId == org || resourceLangId == markdown || resourceExtname =~ /^\\.(org|md|markdown)$/i"
         },
         {
           "command": "orgViewerCommunity.showPreviewToSide",
-          "when": "resourceLangId == org || resourceLangId == markdown"
+          "when": "resourceLangId == org || resourceLangId == markdown || resourceExtname =~ /^\\.(org|md|markdown)$/i"
         }
       ]
     },

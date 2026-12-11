@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { parseToHtml, SUPPORTED_LANGUAGES } from "./parsers";
+import { getFormat, parseToHtml } from "./parsers";
 import { countTokens } from "./tokenCount";
 import { getNonce, getUri } from "./util";
 import { findLinkedFile, parseLink } from "./links";
@@ -215,7 +215,7 @@ export class PreviewManager {
       return;
     }
 
-    const canPreview = SUPPORTED_LANGUAGES.has(document.languageId);
+    const canPreview = getFormat(document) !== null;
     if (canPreview && fragment) this.pendingFragments.set(panel, fragment);
     else this.pendingFragments.delete(panel);
 
@@ -368,8 +368,11 @@ export class PreviewManager {
     panel: vscode.WebviewPanel,
     document: vscode.TextDocument
   ): Promise<void> {
+    const format = getFormat(document);
+    if (!format) return;
+
     const rawText = document.getText();
-    let html = await parseToHtml(rawText, document.languageId);
+    let html = await parseToHtml(rawText, format);
     // The panel may have been closed or switched to another file while parsing
     if (this.panels.get(panel) !== document.uri.toString()) return;
 

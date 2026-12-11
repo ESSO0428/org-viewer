@@ -1,22 +1,30 @@
 import { orgToHtml } from "./orgParser";
 import { mdToHtml } from "./mdParser";
 
-/** Supported language IDs for the preview. */
-export const SUPPORTED_LANGUAGES = new Set(["org", "markdown"]);
+export type Format = "org" | "markdown";
 
 /**
- * Parse document text to HTML, dispatching to the correct parser
- * based on the VS Code languageId.
+ * The format to preview a document as, or null if it can't be previewed.
+ *
+ * VS Code gives some Markdown files a language of their own, like SKILL.md,
+ * so the file extension counts too.
  */
-export function parseToHtml(text: string, languageId: string): Promise<string> {
-  switch (languageId) {
+export function getFormat(document: { languageId: string; fileName: string }): Format | null {
+  const { languageId, fileName } = document;
+  if (languageId === "org" || languageId === "markdown") return languageId;
+  if (/\.org$/i.test(fileName)) return "org";
+  if (/\.(md|markdown)$/i.test(fileName)) return "markdown";
+  return null;
+}
+
+/**
+ * Parse document text to HTML, dispatching to the correct parser.
+ */
+export function parseToHtml(text: string, format: Format): Promise<string> {
+  switch (format) {
     case "org":
       return orgToHtml(text);
     case "markdown":
       return mdToHtml(text);
-    default:
-      return Promise.resolve(
-        `<div class="parse-error"><h3>Unsupported format: ${languageId}</h3></div>`
-      );
   }
 }
