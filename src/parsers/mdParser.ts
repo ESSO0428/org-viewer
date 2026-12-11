@@ -6,6 +6,7 @@ import remarkRehype from "remark-rehype";
 import rehypeRaw from "rehype-raw";
 import rehypeSlug from "rehype-slug";
 import rehypeStringify from "rehype-stringify";
+import { remarkAlerts } from "./remarkAlerts";
 import { remarkMath } from "./remarkMath";
 import { sourceLines } from "./sourceLines";
 
@@ -30,6 +31,7 @@ const processor = unified()
   .use(remarkFrontmatter, ["yaml"])
   .use(remarkRenderFrontmatter)
   .use(remarkGfm)
+  .use(remarkAlerts)
   .use(remarkMath)
   .use(sourceLines)
   .use(remarkRehype, { allowDangerousHtml: true })

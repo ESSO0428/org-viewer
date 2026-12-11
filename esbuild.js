@@ -35,6 +35,7 @@ const testOptions = {
     "test/suite/orgParser.test.ts",
     "test/suite/mdParser.test.ts",
     "test/suite/scrollMath.test.ts",
+    "test/suite/alerts.test.ts",
     "test/suite/extension.test.ts",
     "test/suite/preview.test.ts",
     "test/suite/index.ts",
