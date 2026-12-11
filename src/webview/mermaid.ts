@@ -132,7 +132,9 @@ function replaceBlock(code: HTMLElement): Diagram {
   const canvas = div("mermaid-canvas", target);
   const viewport = div("mermaid-viewport", canvas);
   const controls = div("mermaid-controls", zoomIn, zoomOut, reset, label);
-  code.parentElement!.replaceWith(div("mermaid-wrap", controls, viewport));
+  const wrap = div("mermaid-wrap", controls, viewport);
+  if (code.dataset.line) wrap.dataset.line = code.dataset.line;
+  code.parentElement!.replaceWith(wrap);
 
   return { viewport, canvas, target, zoomIn, zoomOut, reset };
 }

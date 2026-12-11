@@ -2,6 +2,10 @@ import * as vscode from "vscode";
 import { parseToHtml } from "./parsers";
 import { countTokens } from "./tokenCount";
 import { getNonce, getUri } from "./util";
+import { getEditorLine, isScrollSyncEnabled, scrollEditorToLine } from "./scrollSync";
+
+/** How long editor scroll events are considered caused by the preview. */
+const SCROLL_ECHO_MS = 250;
 
 /** Describes a doc file (.org or .md) found in the workspace. */
 interface DocFileEntry {
@@ -28,6 +32,9 @@ export class PreviewManager {
   private readonly extensionUri: vscode.Uri;
   private followPanel: vscode.WebviewPanel | null = null;
   private followKey: string | null = null;
+
+  /** Until when to ignore editors scrolling, because the preview scrolled them. */
+  private ignoreEditorScrollUntil = 0;
 
   constructor(extensionUri: vscode.Uri) {
     this.extensionUri = extensionUri;
@@ -117,6 +124,28 @@ export class PreviewManager {
     await this.update(this.followPanel, document);
   }
 
+  /** Scroll a document's preview to where its editor is. */
+  followEditorScroll(editor: vscode.TextEditor): void {
+    if (Date.now() < this.ignoreEditorScrollUntil || !isScrollSyncEnabled()) return;
+
+    const panel = this.panels.get(editor.document.uri.toString());
+    panel?.webview.postMessage({
+      command: "scrollToLine",
+      docUri: editor.document.uri.toString(),
+      line: getEditorLine(editor),
+    });
+  }
+
+  /** Scroll a document's editors to where its preview is. */
+  private followPreviewScroll(docUri: string, line: number): void {
+    if (!isScrollSyncEnabled()) return;
+
+    this.ignoreEditorScrollUntil = Date.now() + SCROLL_ECHO_MS;
+    for (const editor of editorsFor(docUri)) {
+      scrollEditorToLine(editor, line);
+    }
+  }
+
   private setupMessageHandler(panel: vscode.WebviewPanel): void {
     panel.webview.onDidReceiveMessage(async (message) => {
       if (message.command === "openFile" && message.path) {
@@ -139,6 +168,10 @@ export class PreviewManager {
         }
       } else if (message.command === "openExternal" && message.url) {
         await vscode.env.openExternal(vscode.Uri.parse(message.url));
+      } else if (message.command === "ready") {
+        editorsFor(message.docUri).forEach((editor) => this.followEditorScroll(editor));
+      } else if (message.command === "previewScrolled") {
+        this.followPreviewScroll(message.docUri, message.line);
       } else if (message.command === "copyToClipboard") {
         await vscode.env.clipboard.writeText(message.text);
         panel.webview.postMessage({ command: "clipboardCopied" });
@@ -274,7 +307,7 @@ export class PreviewManager {
       // First render: set full HTML (creates the page shell)
       this.initialized.add(panel);
       panel.webview.html = buildWebviewHtml(
-        panel.webview, this.extensionUri, html, tokens, docUri, currentFile
+        panel.webview, this.extensionUri, html, tokens, document.lineCount, docUri, currentFile
       );
     } else {
       // Subsequent renders: send just the new content via messaging
@@ -283,6 +316,7 @@ export class PreviewManager {
         command: "contentUpdate",
         html,
         tokens,
+        lineCount: document.lineCount,
         docUri,
         currentFile,
       });
@@ -295,6 +329,7 @@ function buildWebviewHtml(
   extensionUri: vscode.Uri,
   bodyHtml: string,
   tokenCount: number,
+  lineCount: number,
   docUri: string,
   currentFile: string
 ): string {
@@ -320,6 +355,7 @@ function buildWebviewHtml(
 <body>
   <article class="doc-preview"
     data-token-count="${tokenCount}"
+    data-line-count="${lineCount}"
     data-doc-uri="${escapeAttr(docUri)}"
     data-current-file="${escapeAttr(currentFile)}">
     ${bodyHtml}
@@ -328,6 +364,12 @@ function buildWebviewHtml(
   <script nonce="${nonce}" src="${jsUri}"></script>
 </body>
 </html>`;
+}
+
+function editorsFor(docUri: string): vscode.TextEditor[] {
+  return vscode.window.visibleTextEditors.filter(
+    (editor) => editor.document.uri.toString() === docUri
+  );
 }
 
 function fileName(doc: vscode.TextDocument): string {

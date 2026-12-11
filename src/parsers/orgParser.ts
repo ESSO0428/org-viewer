@@ -5,6 +5,7 @@ import uniorg2rehype from "uniorg-rehype";
 import rehypeRaw from "rehype-raw";
 import rehypeSlug from "rehype-slug";
 import rehypeStringify from "rehype-stringify";
+import { sourceLines } from "./sourceLines";
 import type { Root, RootContent } from "hast";
 
 // Node types that uniorg-rehype may leave unconverted in the hast tree.
@@ -68,8 +69,9 @@ function rehypeCleanUnknownNodes() {
 }
 
 const processor = unified()
-  .use(uniorgParse, { useSubSuperscripts: false })
+  .use(uniorgParse, { useSubSuperscripts: false, trackPosition: true })
   .use(uniorgMetadata)
+  .use(sourceLines)
   .use(uniorg2rehype)
   .use(rehypeRaw, { passThrough: passthroughNodeTypes })
   .use(rehypeCleanUnknownNodes)

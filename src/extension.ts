@@ -51,6 +51,15 @@ export function activate(context: vscode.ExtensionContext): void {
     })
   );
 
+  // Scroll previews along with their editors
+  context.subscriptions.push(
+    vscode.window.onDidChangeTextEditorVisibleRanges(({ textEditor }) => {
+      if (isSupported(textEditor.document)) {
+        previews.followEditorScroll(textEditor);
+      }
+    })
+  );
+
   context.subscriptions.push({ dispose: () => clearTimeout(debounceTimer) });
 }
 

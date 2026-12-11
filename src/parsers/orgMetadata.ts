@@ -350,6 +350,9 @@ function transformTree(node: OrgNode): void {
   for (const child of node.children) {
     const result = visitNode(child);
     for (const r of result) {
+      // Keep the source position of nodes that get replaced
+      const { position } = child as GenericOrgNode;
+      if (position) (r as GenericOrgNode).position ??= position;
       if (Array.isArray(r)) {
         newChildren.push(...r);
       } else {
