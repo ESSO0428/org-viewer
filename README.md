@@ -1,4 +1,6 @@
-# Org Viewer
+# Org Viewer Community
+
+> Unofficial fork of [Org Viewer](https://github.com/Joh4nn3s-00/org-viewer) by Joh4nn3s-00.
 
 An enhanced live preview for `.org` and `.md` files in VS Code — with collapsible sections, a TOC sidebar, syntax highlighting, token counting, interactive Mermaid diagrams, and a built-in documentation philosophy template.
 
@@ -50,7 +52,7 @@ The full template in the extension covers file naming conventions, when to creat
 - **Org-mode rendering** — Headings, lists, tables, links, images, code blocks, math (KaTeX), metadata, planning lines, property drawers, CLOCK entries, TODO/DONE badges, priority cookies, tags
 - **Markdown rendering** — Full GFM support including tables, task lists, strikethrough, and fenced code blocks, plus `$inline$` and `$$display$$` math via KaTeX
 - **Interactive Mermaid diagrams** — Mermaid diagrams in both `.org` (#+BEGIN_SRC mermaid) and `.md` (```mermaid) files render as interactive canvases — scroll to zoom, drag to pan, with +/−/⊡ controls and fit-to-viewport on load
-- **Scroll sync** — The preview and the editor scroll together, skipping collapsed sections (turn off with `"docViewer.scrollSync": false`)
+- **Scroll sync** — The preview and the editor scroll together, skipping collapsed sections (turn off with `"orgViewerCommunity.scrollSync": false`)
 - **Theme-aware** — Respects your VS Code theme (light, dark, high-contrast)
 
 ## Keybindings
@@ -60,7 +62,7 @@ The full template in the extension covers file naming conventions, when to creat
 | `Cmd+Shift+V` | Open preview (replaces current pane) | `.org` files |
 | `Cmd+K V` | Open preview to the side | `.org` files |
 
-For `.md` files, use the command palette (`Cmd+Shift+P` > "Doc Viewer: Open Preview") or click the preview icon in the editor title bar.
+For `.md` files, use the command palette (`Cmd+Shift+P` > "Org Viewer Community: Open Preview") or click the preview icon in the editor title bar.
 
 ## File Reference Colors
 
@@ -75,14 +77,14 @@ File paths in your documents are automatically detected and color-coded:
 
 ## Getting Started
 
-1. Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=johannes-exe-or-something.org-viewer)
+1. Install **Org Viewer Community** from the VS Code Marketplace
 2. Open any `.org` or `.md` file
 3. Press `Cmd+K V` or click the preview icon in the editor title bar
 
 ## Contributing
 
 ```bash
-git clone https://github.com/Joh4nn3s-00/org-viewer.git
+git clone https://github.com/ESSO0428/org-viewer.git
 cd org-viewer
 npm install
 npm run build
@@ -92,4 +94,4 @@ Press **F5** in VS Code to launch the Extension Development Host. See `README.or
 
 ## License
 
-[MIT](https://github.com/Joh4nn3s-00/org-viewer/blob/HEAD/LICENSE)
+[MIT](https://github.com/ESSO0428/org-viewer/blob/HEAD/LICENSE). Original work by Johannes Backer.

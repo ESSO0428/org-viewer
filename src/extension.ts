@@ -30,13 +30,13 @@ export function activate(context: vscode.ExtensionContext): void {
   const previews = new PreviewManager(context.extensionUri);
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("docViewer.showPreview", (uri?: vscode.Uri) =>
+    vscode.commands.registerCommand("orgViewerCommunity.showPreview", (uri?: vscode.Uri) =>
       showPreview(previews, uri, false)
     )
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("docViewer.showPreviewToSide", (uri?: vscode.Uri) =>
+    vscode.commands.registerCommand("orgViewerCommunity.showPreviewToSide", (uri?: vscode.Uri) =>
       showPreview(previews, uri, true)
     )
   );

@@ -1,13 +1,13 @@
 {
-  "name": "org-viewer",
-  "displayName": "Org Viewer",
-  "description": "Enhanced live preview for Org-mode (.org) and Markdown (.md) files — collapsible sections, TOC sidebar, syntax highlighting, token count, and Doc Map.",
+  "name": "org-viewer-community",
+  "displayName": "Org Viewer Community",
+  "description": "Unofficial fork of Org Viewer by Joh4nn3s-00. Enhanced live preview for Org-mode (.org) and Markdown (.md) files — collapsible sections, TOC sidebar, syntax highlighting, token count, and Doc Map.",
   "version": "0.5.0",
   "publisher": "johannes-exe-or-something",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Joh4nn3s-00/org-viewer"
+    "url": "https://github.com/ESSO0428/org-viewer"
   },
   "icon": "media/marketplace-icon.png",
   "engines": {
@@ -45,16 +45,16 @@
     ],
     "commands": [
       {
-        "command": "docViewer.showPreview",
-        "title": "Doc Viewer: Open Preview",
+        "command": "orgViewerCommunity.showPreview",
+        "title": "Org Viewer Community: Open Preview",
         "icon": {
           "light": "./media/icon-light.svg",
           "dark": "./media/icon-dark.svg"
         }
       },
       {
-        "command": "docViewer.showPreviewToSide",
-        "title": "Doc Viewer: Open Preview to the Side",
+        "command": "orgViewerCommunity.showPreviewToSide",
+        "title": "Org Viewer Community: Open Preview to the Side",
         "icon": {
           "light": "./media/icon-light.svg",
           "dark": "./media/icon-dark.svg"
@@ -62,9 +62,9 @@
       }
     ],
     "configuration": {
-      "title": "Org Viewer",
+      "title": "Org Viewer Community",
       "properties": {
-        "docViewer.scrollSync": {
+        "orgViewerCommunity.scrollSync": {
           "type": "boolean",
           "default": true,
           "description": "Scroll the preview and the editor together."
@@ -74,31 +74,31 @@
     "menus": {
       "editor/title": [
         {
-          "command": "docViewer.showPreviewToSide",
+          "command": "orgViewerCommunity.showPreviewToSide",
           "when": "resourceLangId == org || resourceLangId == markdown",
           "group": "navigation"
         }
       ],
       "commandPalette": [
         {
-          "command": "docViewer.showPreview",
+          "command": "orgViewerCommunity.showPreview",
           "when": "resourceLangId == org || resourceLangId == markdown"
         },
         {
-          "command": "docViewer.showPreviewToSide",
+          "command": "orgViewerCommunity.showPreviewToSide",
           "when": "resourceLangId == org || resourceLangId == markdown"
         }
       ]
     },
     "keybindings": [
       {
-        "command": "docViewer.showPreview",
+        "command": "orgViewerCommunity.showPreview",
         "key": "ctrl+shift+v",
         "mac": "cmd+shift+v",
         "when": "resourceLangId == org"
       },
       {
-        "command": "docViewer.showPreviewToSide",
+        "command": "orgViewerCommunity.showPreviewToSide",
         "key": "ctrl+k v",
         "mac": "cmd+k v",
         "when": "resourceLangId == org"

@@ -1,14 +1,17 @@
 import * as assert from "assert";
 import * as vscode from "vscode";
 
+const findExtension = () =>
+  vscode.extensions.all.find((ext) => ext.packageJSON.name === "org-viewer-community");
+
 suite("Extension Integration Test Suite", () => {
   test("Extension should be present", () => {
-    const extension = vscode.extensions.getExtension("johannes-exe-or-something.org-viewer");
+    const extension = findExtension();
     assert.ok(extension, "Extension should be installed");
   });
 
   test("Extension should activate", async () => {
-    const extension = vscode.extensions.getExtension("johannes-exe-or-something.org-viewer");
+    const extension = findExtension();
     assert.ok(extension, "Extension should be installed");
 
     await extension.activate();
@@ -18,16 +21,16 @@ suite("Extension Integration Test Suite", () => {
   test("showPreview command should be registered", async () => {
     const commands = await vscode.commands.getCommands(true);
     assert.ok(
-      commands.includes("orgViewer.showPreview"),
-      "orgViewer.showPreview command should be registered"
+      commands.includes("orgViewerCommunity.showPreview"),
+      "orgViewerCommunity.showPreview command should be registered"
     );
   });
 
   test("showPreviewToSide command should be registered", async () => {
     const commands = await vscode.commands.getCommands(true);
     assert.ok(
-      commands.includes("orgViewer.showPreviewToSide"),
-      "orgViewer.showPreviewToSide command should be registered"
+      commands.includes("orgViewerCommunity.showPreviewToSide"),
+      "orgViewerCommunity.showPreviewToSide command should be registered"
     );
   });
 });

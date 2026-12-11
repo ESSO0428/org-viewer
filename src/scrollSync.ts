@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { referenceOffset, scrollToReference } from "./scrollMath";
 
 export function isScrollSyncEnabled(): boolean {
-  return vscode.workspace.getConfiguration("docViewer").get("scrollSync", true);
+  return vscode.workspace.getConfiguration("orgViewerCommunity").get("scrollSync", true);
 }
 
 /** The line at the reference point of an editor's viewport. */

@@ -22,7 +22,7 @@ suite("Preview Panel Test Suite", () => {
     await settle();
   };
   const previewToSide = async () => {
-    await vscode.commands.executeCommand("docViewer.showPreviewToSide");
+    await vscode.commands.executeCommand("orgViewerCommunity.showPreviewToSide");
     await settle();
   };
   const settle = () => new Promise((resolve) => setTimeout(resolve, 500));

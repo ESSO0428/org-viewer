@@ -541,20 +541,14 @@ function buildViewToggle(): void {
 }
 
 function buildFeedbackPage(): string {
-  const repoBase = "https://github.com/Joh4nn3s-00/org-viewer";
+  const repoBase = "https://github.com/ESSO0428/org-viewer";
   let html = `<div class="feedback-page">`;
 
-  html += `<h2 class="feedback-title">Hi, thanks for using Org Viewer</h2>`;
+  html += `<h2 class="feedback-title">Hi, thanks for using Org Viewer Community</h2>`;
 
   html += `<div class="feedback-note">`;
-  html += `<p>I'm <strong>Johannes</strong>, a solo developer. I originally built this extension `;
-  html += `for a pretty niche use case — writing structured <code>.org</code> documentation that `;
-  html += `AI coding agents can read and navigate.</p>`;
-  html += `<p>That said, the Org Mode ecosystem is broad. Some people use <code>.org</code> files `;
-  html += `for note-taking, academic writing, math, project management, literate programming, `;
-  html += `and all sorts of things I probably haven't thought of.</p>`;
-  html += `<p>If you're using this extension in a way I didn't anticipate, I'd love to hear about it. `;
-  html += `Your feedback helps me understand what matters and where to focus next.</p>`;
+  html += `<p>This is an unofficial fork of <strong>Org Viewer</strong>, created by Johannes Backer. `;
+  html += `Please report problems with this version here rather than to the original project.</p>`;
   html += `</div>`;
 
   html += `<div class="feedback-actions">`;
@@ -576,7 +570,7 @@ function buildFeedbackPage(): string {
   html += `<span class="feedback-link-icon">&#128172;</span>`;
   html += `<span class="feedback-link-text">`;
   html += `<strong>General Feedback</strong>`;
-  html += `<span class="feedback-link-desc">Share how you use Org Viewer or just say hi</span>`;
+  html += `<span class="feedback-link-desc">Share how you use Org Viewer Community or just say hi</span>`;
   html += `</span></a>`;
   html += `</div>`;
 
