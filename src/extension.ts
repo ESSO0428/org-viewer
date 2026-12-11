@@ -8,25 +8,37 @@ function isSupported(doc: vscode.TextDocument): boolean {
   return SUPPORTED_LANGUAGES.has(doc.languageId);
 }
 
+/**
+ * Preview the given document, or the active one. The editor title button passes
+ * the URI of its own tab, which isn't necessarily the active editor.
+ */
+async function showPreview(
+  previews: PreviewManager,
+  uri: vscode.Uri | undefined,
+  beside: boolean
+): Promise<void> {
+  const document =
+    uri instanceof vscode.Uri
+      ? await vscode.workspace.openTextDocument(uri)
+      : vscode.window.activeTextEditor?.document;
+  if (document && isSupported(document)) {
+    await previews.show(document, beside);
+  }
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   const previews = new PreviewManager(context.extensionUri);
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("docViewer.showPreview", () => {
-      const editor = vscode.window.activeTextEditor;
-      if (editor && isSupported(editor.document)) {
-        previews.show(editor.document, false);
-      }
-    })
+    vscode.commands.registerCommand("docViewer.showPreview", (uri?: vscode.Uri) =>
+      showPreview(previews, uri, false)
+    )
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("docViewer.showPreviewToSide", () => {
-      const editor = vscode.window.activeTextEditor;
-      if (editor && isSupported(editor.document)) {
-        previews.show(editor.document, true);
-      }
-    })
+    vscode.commands.registerCommand("docViewer.showPreviewToSide", (uri?: vscode.Uri) =>
+      showPreview(previews, uri, true)
+    )
   );
 
   // Debounced live-update on document edits

@@ -20,14 +20,14 @@ interface DocFileEntry {
 
 /**
  * Manages webview preview panels for .org documents.
- * Tracks one panel per document URI and supports a "follow" panel
+ * Tracks which document each panel shows and supports a "follow" panel
  * that automatically switches to whichever .org file is active.
  */
 export class PreviewManager {
-  private readonly panels = new Map<string, vscode.WebviewPanel>();
+  /** Every open panel, with the URI of the document it currently shows. */
+  private readonly panels = new Map<vscode.WebviewPanel, string>();
   private readonly extensionUri: vscode.Uri;
   private followPanel: vscode.WebviewPanel | null = null;
-  private followKey: string | null = null;
 
   constructor(extensionUri: vscode.Uri) {
     this.extensionUri = extensionUri;
@@ -35,21 +35,13 @@ export class PreviewManager {
 
   async show(document: vscode.TextDocument, beside: boolean): Promise<void> {
     const key = document.uri.toString();
-    const existing = this.panels.get(key);
+    const existing =
+      this.panelsFor(key)[0] ?? (beside ? this.followPanel : null);
 
     if (existing) {
-      existing.reveal(beside ? vscode.ViewColumn.Beside : undefined);
+      this.panels.set(existing, key);
+      existing.reveal();
       await this.update(existing, document);
-      return;
-    }
-
-    if (beside && this.followPanel) {
-      if (this.followKey) {
-        this.panels.delete(this.followKey);
-      }
-      this.panels.set(key, this.followPanel);
-      this.followKey = key;
-      await this.update(this.followPanel, document);
       return;
     }
 
@@ -73,18 +65,16 @@ export class PreviewManager {
       }
     );
 
-    this.panels.set(key, panel);
+    this.panels.set(panel, key);
 
     if (beside) {
       this.followPanel = panel;
-      this.followKey = key;
     }
 
     panel.onDidDispose(() => {
-      this.panels.delete(key);
+      this.panels.delete(panel);
       if (this.followPanel === panel) {
         this.followPanel = null;
-        this.followKey = null;
       }
     });
 
@@ -93,8 +83,7 @@ export class PreviewManager {
   }
 
   async updateIfVisible(document: vscode.TextDocument): Promise<void> {
-    const panel = this.panels.get(document.uri.toString());
-    if (panel) {
+    for (const panel of this.panelsFor(document.uri.toString())) {
       await this.update(panel, document);
     }
   }
@@ -103,15 +92,14 @@ export class PreviewManager {
     if (!this.followPanel) return;
 
     const key = document.uri.toString();
-    if (this.followKey === key) return;
+    if (this.panels.get(this.followPanel) === key) return;
 
-    if (this.followKey) {
-      this.panels.delete(this.followKey);
-    }
-    this.panels.set(key, this.followPanel);
-    this.followKey = key;
-
+    this.panels.set(this.followPanel, key);
     await this.update(this.followPanel, document);
+  }
+
+  private panelsFor(key: string): vscode.WebviewPanel[] {
+    return [...this.panels.keys()].filter((panel) => this.panels.get(panel) === key);
   }
 
   private setupMessageHandler(panel: vscode.WebviewPanel): void {
@@ -223,6 +211,9 @@ export class PreviewManager {
   ): Promise<void> {
     const rawText = document.getText();
     let html = await parseToHtml(rawText, document.languageId);
+    // The panel may have been closed or switched to another file while parsing
+    if (this.panels.get(panel) !== document.uri.toString()) return;
+
     html = rewriteImageSrcs(html, panel.webview, document.uri);
     const tokens = countTokens(rawText);
     const docUri = document.uri.toString();
