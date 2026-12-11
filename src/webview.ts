@@ -263,7 +263,7 @@ function replaceFileRefs(textNode: Text): void {
       link.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        vscode.postMessage({ command: "openFile", path: ref });
+        vscode.postMessage({ command: "openLink", href: ref });
       });
       fragment.appendChild(link);
     } else {
@@ -595,6 +595,10 @@ function setupMessageListener(): void {
       updateContent(message);
     } else if (message.command === "scrollToLine") {
       scrollToLine(message.docUri as string, message.line as number);
+    } else if (message.command === "scrollToFragment") {
+      const target = message.fragment ? findFragment(message.fragment as string) : null;
+      if (target) goTo(target);
+      else if (!message.fragment) window.scrollTo(0, 0);
     } else if (message.command === "docFileMap") {
       renderDocMap(message.files as DocFileEntry[]);
     } else if (message.command === "templateList") {
@@ -985,31 +989,60 @@ function updateActiveTocItem(): void {
 function setupAnchorLinks(): void {
   document.addEventListener("click", (e) => {
     const link = (e.target as HTMLElement).closest("a");
-    if (!link) return;
+    const href = link?.getAttribute("href");
+    if (!link || !href || link.matches(".file-ref")) return;
 
-    const href = link.getAttribute("href");
-    if (!href || !href.startsWith("#")) return;
-
-    const targetId = href.slice(1);
-    if (!targetId) return;
-
-    const target = document.getElementById(targetId);
-    if (!target) return;
-
-    e.preventDefault();
-
-    const heading = target.closest<HTMLElement>(".section-heading");
-    if (heading) {
-      scrollToHeading(heading);
-      return;
+    // Org links to headings look like "*Heading"
+    if (href.startsWith("#") || href.startsWith("*")) {
+      const target = findFragment(href.replace(/^#/, ""));
+      if (!target) return;
+      e.preventDefault();
+      goTo(target);
+    } else if (link.closest(".doc-preview") && isFileLink(href)) {
+      e.preventDefault();
+      vscode.postMessage({ command: "openLink", href });
     }
-
-    expandSections(target);
-    previewIsScrolling = true;
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
-    const parentHeading = target.closest(".doc-section")?.querySelector<HTMLElement>(":scope > .section-heading");
-    flashHeading(parentHeading || (target as HTMLElement));
   });
+}
+
+/** Whether a link is to a local file rather than a website. */
+function isFileLink(href: string): boolean {
+  const scheme = /^([a-z][a-z0-9+.-]+):/i.exec(href)?.[1].toLowerCase();
+  return !href.startsWith("//") && (!scheme || scheme === "file" || /^[^/]*\.\w+:\d+$/.test(href));
+}
+
+/** Find what a link's fragment refers to: an ID, or a heading's title. */
+function findFragment(fragment: string): HTMLElement | null {
+  let id = fragment;
+  try {
+    id = decodeURIComponent(fragment);
+  } catch {
+    // Not encoded
+  }
+
+  const title = id.replace(/^\*+\s*/, "");
+  return (
+    document.getElementById(id) ??
+    document.getElementById(id.toLowerCase()) ??
+    Array.from(document.querySelectorAll<HTMLElement>(".section-heading"))
+      .find((heading) => headingText(heading) === title) ??
+    null
+  );
+}
+
+/** Scroll to an element and flash its heading. */
+function goTo(target: HTMLElement): void {
+  const heading = target.closest<HTMLElement>(".section-heading");
+  if (heading) {
+    scrollToHeading(heading);
+    return;
+  }
+
+  expandSections(target);
+  previewIsScrolling = true;
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+  const parentHeading = target.closest(".doc-section")?.querySelector<HTMLElement>(":scope > .section-heading");
+  flashHeading(parentHeading || target);
 }
 
 // ─── 11. Restore TOC Collapse State ─────────────────────────────

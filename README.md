@@ -52,6 +52,7 @@ The full template in the extension covers file naming conventions, when to creat
 - **Org-mode rendering** — Headings, lists, tables, links, images, code blocks, math (KaTeX), metadata, planning lines, property drawers, CLOCK entries, TODO/DONE badges, priority cookies, tags
 - **Markdown rendering** — Full GFM support including tables, task lists, strikethrough, fenced code blocks, and alerts (`> [!NOTE]`), plus `$inline$` and `$$display$$` math via KaTeX
 - **Interactive Mermaid diagrams** — Mermaid diagrams in both `.org` (#+BEGIN_SRC mermaid) and `.md` (```mermaid) files render as interactive canvases — scroll to zoom, drag to pan, with +/−/⊡ controls and fit-to-viewport on load
+- **File links** — Click links to other files, like `[text](other.md#heading)` or `[[file:other.org]]`, to open them
 - **Scroll sync** — The preview and the editor scroll together, skipping collapsed sections (turn off with `"orgViewerCommunity.scrollSync": false`)
 - **Theme-aware** — Respects your VS Code theme (light, dark, high-contrast)
 

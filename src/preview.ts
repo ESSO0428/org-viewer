@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
-import { parseToHtml } from "./parsers";
+import { parseToHtml, SUPPORTED_LANGUAGES } from "./parsers";
 import { countTokens } from "./tokenCount";
 import { getNonce, getUri } from "./util";
+import { findLinkedFile, parseLink } from "./links";
 import { getEditorLine, isScrollSyncEnabled, scrollEditorToLine } from "./scrollSync";
 
 /** How long editor scroll events are considered caused by the preview. */
@@ -32,6 +33,8 @@ export class PreviewManager {
   private readonly initialized = new Set<vscode.WebviewPanel>();
   /** Panels whose content was updated since their page was loaded. */
   private readonly outdated = new Set<vscode.WebviewPanel>();
+  /** Headings to scroll to once the panel's page has loaded, or "" for the top. */
+  private readonly pendingFragments = new Map<vscode.WebviewPanel, string>();
   private readonly extensionUri: vscode.Uri;
   private followPanel: vscode.WebviewPanel | null = null;
 
@@ -48,36 +51,18 @@ export class PreviewManager {
       this.panelsFor(key)[0] ?? (beside ? this.followPanel : null);
 
     if (existing) {
-      if (this.panels.get(existing) !== key) {
-        this.panels.set(existing, key);
-        this.initialized.delete(existing);
-      }
       existing.reveal();
-      await this.update(existing, document);
+      await this.showIn(existing, document);
       return;
     }
 
     const column = beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active;
 
-    const localRoots = [vscode.Uri.joinPath(this.extensionUri, "media")];
-    // Allow loading images from the document's directory and workspace folders
-    const docDir = vscode.Uri.joinPath(document.uri, "..");
-    localRoots.push(docDir);
-    for (const folder of vscode.workspace.workspaceFolders ?? []) {
-      localRoots.push(folder.uri);
-    }
-
     const panel = vscode.window.createWebviewPanel(
       "docPreview",
       `Preview: ${fileName(document)}`,
-      column,
-      {
-        enableScripts: true,
-        localResourceRoots: localRoots,
-      }
+      column
     );
-
-    this.panels.set(panel, key);
 
     if (beside) {
       this.followPanel = panel;
@@ -87,12 +72,33 @@ export class PreviewManager {
       this.panels.delete(panel);
       this.initialized.delete(panel);
       this.outdated.delete(panel);
+      this.pendingFragments.delete(panel);
       if (this.followPanel === panel) {
         this.followPanel = null;
       }
     });
 
     this.setupMessageHandler(panel);
+    await this.showIn(panel, document);
+  }
+
+  /** Show a document in a panel, whatever it showed before. */
+  private async showIn(panel: vscode.WebviewPanel, document: vscode.TextDocument): Promise<void> {
+    const key = document.uri.toString();
+    if (this.panels.get(panel) !== key) {
+      this.panels.set(panel, key);
+      // Force full HTML reload when switching files (different document)
+      this.initialized.delete(panel);
+      panel.webview.options = {
+        enableScripts: true,
+        // Allow loading images from the document's directory and workspace folders
+        localResourceRoots: [
+          vscode.Uri.joinPath(this.extensionUri, "media"),
+          vscode.Uri.joinPath(document.uri, ".."),
+          ...(vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri),
+        ],
+      };
+    }
     await this.update(panel, document);
   }
 
@@ -108,10 +114,7 @@ export class PreviewManager {
     const key = document.uri.toString();
     if (this.panels.get(this.followPanel) === key) return;
 
-    this.panels.set(this.followPanel, key);
-    // Force full HTML reload when switching files (different document)
-    this.initialized.delete(this.followPanel);
-    await this.update(this.followPanel, document);
+    await this.showIn(this.followPanel, document);
   }
 
   /** Scroll a document's preview to where its editor is. */
@@ -146,6 +149,8 @@ export class PreviewManager {
     panel.webview.onDidReceiveMessage(async (message) => {
       if (message.command === "openFile" && message.path) {
         await this.openReferencedFile(message.path);
+      } else if (message.command === "openLink" && message.href) {
+        await this.openLink(panel, message.href);
       } else if (message.command === "scanDocFiles") {
         const files = await this.discoverDocFiles();
         panel.webview.postMessage({ command: "docFileMap", files });
@@ -167,6 +172,12 @@ export class PreviewManager {
       } else if (message.command === "ready") {
         await this.refreshIfOutdated(panel);
         editorsFor(message.docUri).forEach((editor) => this.followEditorScroll(editor));
+        const fragment = this.pendingFragments.get(panel);
+        // The page of the previous document may still be loading
+        if (fragment !== undefined && message.docUri === this.panels.get(panel)) {
+          this.pendingFragments.delete(panel);
+          this.scrollToFragment(panel, fragment);
+        }
       } else if (message.command === "previewScrolled") {
         this.followPreviewScroll(message.docUri, message.line);
       } else if (message.command === "copyToClipboard") {
@@ -174,6 +185,59 @@ export class PreviewManager {
         panel.webview.postMessage({ command: "clipboardCopied" });
       }
     });
+  }
+
+  /** Open a file linked from the document in a panel. */
+  private async openLink(panel: vscode.WebviewPanel, href: string): Promise<void> {
+    const key = this.panels.get(panel);
+    if (!key) return;
+
+    const current = vscode.Uri.parse(key);
+    const { path, fragment, line } = parseLink(href);
+    const uri = path ? await findLinkedFile(path, current) : current;
+    if (!uri) {
+      vscode.window.showWarningMessage(`File not found: ${path}`);
+      return;
+    }
+
+    if (uri.toString() === key) {
+      if (fragment) this.scrollToFragment(panel, fragment);
+      else if (line) this.followPreviewScroll(key, line - 1);
+      return;
+    }
+
+    let document: vscode.TextDocument;
+    try {
+      document = await vscode.workspace.openTextDocument(uri);
+    } catch {
+      // Not a text file
+      await vscode.commands.executeCommand("vscode.open", uri);
+      return;
+    }
+
+    const canPreview = SUPPORTED_LANGUAGES.has(document.languageId);
+    if (canPreview && fragment) this.pendingFragments.set(panel, fragment);
+    else this.pendingFragments.delete(panel);
+
+    // A preview to the side follows its editor. Others are navigated themselves.
+    if (canPreview && panel !== this.followPanel) {
+      // VS Code would keep the scroll position of the previous document
+      if (!fragment) this.pendingFragments.set(panel, "");
+      await this.showIn(panel, document);
+      return;
+    }
+
+    const position = new vscode.Position(Math.max(0, (line ?? 1) - 1), 0);
+    await vscode.window.showTextDocument(document, {
+      viewColumn: editorsFor(key)[0]?.viewColumn ?? vscode.ViewColumn.One,
+      selection: line ? new vscode.Range(position, position) : undefined,
+    });
+    if (canPreview) await this.showIn(panel, document);
+  }
+
+  private scrollToFragment(panel: vscode.WebviewPanel, fragment: string): void {
+    this.ignoreEditorScrollUntil = Date.now() + SCROLL_ECHO_MS;
+    panel.webview.postMessage({ command: "scrollToFragment", fragment });
   }
 
   private async openReferencedFile(refPath: string): Promise<void> {

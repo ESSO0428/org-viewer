@@ -38,6 +38,7 @@ const testOptions = {
     "test/suite/alerts.test.ts",
     "test/suite/extension.test.ts",
     "test/suite/preview.test.ts",
+    "test/suite/links.test.ts",
     "test/suite/index.ts",
     "test/runTest.ts",
   ],
