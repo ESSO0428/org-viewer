@@ -408,6 +408,7 @@ function markCollapsedInToc(): void {
     const collapsed = section?.classList.contains("is-collapsed") ?? false;
     const hidden = Boolean(section?.parentElement?.closest(".is-collapsed"));
     item.classList.toggle("toc-item-collapsed", collapsed);
+    item.classList.toggle("toc-item-parent", Boolean(section?.querySelector(":scope > .section-body > .doc-section")));
     item.classList.toggle("toc-item-hidden", hidden);
   });
   updateFoldControls();

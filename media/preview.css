@@ -799,21 +799,28 @@ del {
   display: none;
 }
 
-/* Collapsed sections, and the headings inside them */
-.toc-item-collapsed::before {
-  content: "▶";
-  margin-right: 0.4em;
+/* Fold state of each section: ▼ open with subheadings, ▶ collapsed, and
+   nothing for open sections without subheadings. The space is always kept,
+   so that titles line up. */
+.toc-item::before {
+  content: "";
+  display: inline-block;
+  width: 1.4em;
   font-size: 0.7em;
   vertical-align: 0.1em;
 }
 
-.toc-item-hidden {
-  opacity: 0.5;
+.toc-item-parent::before {
+  content: "▼";
 }
 
-/* Only mark headings that can be seen */
-.toc-item-hidden.toc-item-collapsed::before {
-  content: none;
+.toc-item-collapsed::before {
+  content: "▶";
+}
+
+/* Headings inside collapsed sections */
+.toc-item-hidden {
+  opacity: 0.5;
 }
 
 .toc-item.active {
