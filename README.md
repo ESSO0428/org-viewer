@@ -1,6 +1,6 @@
 # Org Viewer
 
-An enhanced live preview for `.org` and `.md` files in VS Code — with collapsible sections, a TOC sidebar, syntax highlighting, token counting, and a built-in documentation philosophy template.
+An enhanced live preview for `.org` and `.md` files in VS Code — with collapsible sections, a TOC sidebar, syntax highlighting, token counting, interactive Mermaid diagrams, and a built-in documentation philosophy template.
 
 ![Org Viewer Preview](https://raw.githubusercontent.com/Joh4nn3s-00/org-viewer/main/media/demo1.png)
 
@@ -49,6 +49,7 @@ The full template in the extension covers file naming conventions, when to creat
 - **Documentation Philosophy Template** — Built-in template you can copy into any project
 - **Org-mode rendering** — Headings, lists, tables, links, images, code blocks, math, metadata, planning lines, property drawers, CLOCK entries, TODO/DONE badges, priority cookies, tags
 - **Markdown rendering** — Full GFM support including tables, task lists, strikethrough, and fenced code blocks
+- **Interactive Mermaid diagrams** — Mermaid diagrams in both `.org` (#+BEGIN_SRC mermaid) and `.md` (```mermaid) files render as interactive canvases — scroll to zoom, drag to pan, with +/−/⊡ controls and fit-to-viewport on load
 - **Theme-aware** — Respects your VS Code theme (light, dark, high-contrast)
 
 ## Keybindings
@@ -90,4 +91,4 @@ Press **F5** in VS Code to launch the Extension Development Host. See `README.or
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/Joh4nn3s-00/org-viewer/blob/HEAD/LICENSE)

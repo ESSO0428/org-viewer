@@ -1,0 +1,449 @@
+#+TITLE: Agent-Driven Audit & Cleanup Workflow
+#+DATE: 2026-03-31
+
+A repeatable workflow for auditing, cleaning, and documenting any module
+(frontend or backend) using a coordinating agent with parallel sub-agents.
+
+For sub-agent coordination mechanics (model selection, wave planning, return
+formats), see =SUBAGENT_PLAYBOOK.org=.
+
+* Overview
+
+#+begin_example
+Phase 1: Explore               → Quick structure scan (1 Sonnet agent)
+Phase 2: Audit + Docs          → Code review + QR updates (parallel Sonnet agents)
+Phase 3: Consolidated Report   → Synthesize into 2x2 matrix, user reviews and decides
+Phase 4: Code Cleanup          → Fix approved items (waves by classification, parallel agents)
+Phase 5: Verify + Test         → Syntax check, test suite, fix broken mocks
+Phase 6: Doc Sync              → Re-sync QRs, service/app docs, root docs
+Phase 7: Commit                → Single commit with all changes
+#+end_example
+
+* Phase 1: Explore
+
+*Goal:* Build a mental map of the target module before dispatching work.
+
+*Agent:* 1 Sonnet (Explore type)
+
+*What it returns:*
+- Directory tree with file counts
+- Line counts per source file (sorted descending)
+- List of all .org/.md documentation files
+- Empty directories, stale files, obvious issues
+
+*Why this matters:* The coordinating agent uses this to design the sub-agent
+split for Phase 2. Without this, you're guessing at file sizes and boundaries.
+
+* Phase 2: Audit + Quick Reference Updates
+
+*Goal:* Verify documentation accuracy against code AND identify code issues
+in a single pass.
+
+*Prerequisite:* Sub-agents must read =DOCUMENTATION_PHILOSOPHY.org= (or
+receive its key rules in their prompt) before editing any =.org= files. This
+ensures consistent formatting, present-state-only language, and sizing targets.
+
+*Agents:* 2-4 Sonnet agents in parallel
+
+** Sub-Agent Design Rules
+
+*Split by file ownership, not by task type.* Each agent owns a set of source
+files and the documentation that covers them. This prevents merge conflicts.
+
+| Scenario | Strategy |
+|----------+----------|
+| Multiple QR files (e.g., frontend =core/= + =meeting-bank/=) | One agent per QR — each reads its files and edits its own QR |
+| Single QR file (e.g., backend with one =quick_reference.org=) | Agents do read-only audits and report findings; one follow-up agent writes the QR |
+| Level 1A/1B strategic files (ARCHITECTURE, API.org, README.org, etc.) | Dedicated agent runs AFTER QR agents, reads updated QRs for current truth |
+
+*Each agent does two things:*
+1. *Edits* the QR it owns (or reports if it doesn't own one)
+2. *Reports* code issues using the classification framework and criteria below
+
+** Sub-Agent Output Format
+
+Each audit agent classifies findings into four tables using the 2x2 matrix.
+The coordinating agent defines what "critical" means for this module in the
+sub-agent prompt (based on Phase 1 findings).
+
+*** Table 1: Critical + Logical (highest priority)
+
+All enrichment attributes are required:
+
+| File:Line | Issue | Blast Radius | Coupling | Stateful? | Test Coverage | Suggested Fix |
+
+*** Table 2: Critical + Mechanical
+
+| File:Line | Issue | Suggested Fix |
+
+*** Table 3: Peripheral + Logical
+
+Enrichment attributes optional — include when relevant:
+
+| File:Line | Issue | Enrichment (if any) | Suggested Fix |
+
+*** Table 4: Peripheral + Mechanical
+
+| File:Line | Issue | Suggested Fix |
+
+*** QR Accuracy Report
+
+List claims in =quick_reference.org= that are inaccurate for the agent's
+files. Format: "Claim X says Y but code actually does Z."
+
+*** Architectural Notes
+
+Bullet points for anything that should be escalated to service-level or
+project-level docs.
+
+See =SUBAGENT_PLAYBOOK.org= for wave design, model selection, and coordination
+patterns.
+
+** Finding Classification Framework
+
+Every finding from audit agents must be classified on two axes. This
+framework is language- and framework-agnostic — it applies to Python
+backends, React frontends, or any other module.
+
+*** Axis 1: Mechanical vs Logical
+
+| Type | Definition | Examples |
+|------+------------+----------|
+| *Mechanical* | Changes that do not alter runtime behavior | Renames, dead code removal, import cleanup, formatting, type annotations, simple restructuring, moving constants |
+| *Logical* | Changes that alter runtime behavior or correctness | Algorithm changes, state management fixes, security fixes, error handling improvements, race condition fixes, data flow changes, business rule corrections |
+
+*** Axis 2: Critical vs Peripheral
+
+What counts as "critical" depends on the module being audited. The
+coordinating agent defines this in the sub-agent prompt based on Phase 1
+findings.
+
+| Type | Definition | Backend examples | Frontend examples |
+|------+------------+------------------+-------------------|
+| *Critical* | Primary data flow, auth, persistence, core user-facing paths | Auth, CRUD, data pipeline, sync, storage, API routes on the critical path | State management, data fetching hooks, routing, core interactive components |
+| *Peripheral* | Supporting, experimental, or rarely-hit paths | Debug endpoints, admin utils, prompt templates, cost tracking, experimental features | Color constants, debug tabs, helper components, formatting utils |
+
+*** The 2x2 Matrix
+
+Combining the two axes produces four quadrants that determine priority:
+
+#+begin_example
+                    Critical                Peripheral
+              ┌─────────────────────┬─────────────────────┐
+  Logical     │  HIGHEST PRIORITY   │  Review when time   │
+              │  User must review   │  allows             │
+              │  + enrichment attrs │                     │
+              ├─────────────────────┼─────────────────────┤
+  Mechanical  │  Important but      │  Lowest priority    │
+              │  safe to delegate   │  Batch and approve  │
+              └─────────────────────┴─────────────────────┘
+#+end_example
+
+*** Enrichment Attributes
+
+Apply these selectively to *Critical + Logical* findings. They are too
+expensive to include on every finding but essential for the items that
+matter most.
+
+| Attribute | What it answers | When to include |
+|-----------+-----------------+-----------------|
+| *Blast radius* | If this breaks, how many consumers or paths are affected? | All critical+logical items |
+| *Coupling* | If this changes, what else must change? | Items that touch shared interfaces, imports, or data contracts |
+| *Stateful?* | Does this hold or mutate state across calls? (caches, DB, sessions, queues) | Items involving persistence, caches, background tasks, or mutable globals |
+| *Test coverage* | Is this tested? What's the gap? | All critical+logical items — identifies where the user is flying blind |
+
+** Code Health Criteria
+
+Audit agents should evaluate code against these maintainability signals. These
+are not hard limits — they are indicators that a function or file may benefit
+from restructuring. The right threshold depends on the language, framework, and
+context. A 60-line React component with JSX may be perfectly readable; a
+60-line Python function doing four unrelated things is not.
+
+*The driving question is always: "Can someone unfamiliar with this code
+understand what a function does without scrolling?"*
+
+| Signal | What to look for | Why it matters |
+|--------+------------------+----------------|
+| *Function length* | Functions where the body spans well beyond a single screen (~40-60 lines depending on language). Flag functions with natural split points — labeled steps, sequential phases, or blocks guarded by comments. | Long functions accumulate responsibilities. Splitting makes each unit nameable, testable, and independently readable. |
+| *Nesting depth* | Deeply nested control flow (3+ levels of =if=/=try=/=for=/=with= or equivalent). Look for chains that can be flattened with early returns, guard clauses, or helper extraction. | Deep nesting forces the reader to hold multiple conditions in their head simultaneously. Flat code reads top-to-bottom. |
+| *Parameter count* | Functions taking many parameters (roughly 5+). Consider whether a subset of params naturally groups into a data object, or whether the function is doing too many things. | High parameter counts often signal a function with multiple responsibilities or a missing abstraction. |
+| *Mixed abstraction levels* | A single function body that interleaves low-level operations (raw API calls, byte manipulation, SQL queries) with high-level business logic (validation, transformation, orchestration). | Mixing levels makes it hard to reason about what the function "does" at any one level. Separating I/O from logic improves testability. |
+| *Duplication* | Near-identical blocks appearing in multiple functions or files. Look for shared patterns that differ only in a parameter or two — these are extraction candidates. | Duplicated logic must be maintained in lockstep. A shared helper with a parameter for the varying part is easier to keep correct. |
+| *Dead code* | Unreachable branches (after unconditional returns/raises), unused functions, commented-out code, variables assigned but never read. | Dead code misleads readers into thinking it matters. Removing it reduces cognitive load. |
+| *Error handling consistency* | Different strategies for the same kind of error within a module (e.g., some functions raise, some return None, some swallow). Also flag bare =except= clauses that hide bugs. | Inconsistent error handling creates surprises for callers. A module should have a predictable error contract. |
+
+*How to use these signals:*
+- For each flagged item, note the function name, the signal triggered, and whether there's a natural split point or fix
+- Don't flag things that are fine in context — a 50-line function with no nesting and a single responsibility doesn't need splitting just because it's 50 lines
+- Prioritize items where multiple signals overlap (e.g., a long function that is also deeply nested with mixed abstraction levels)
+
+** Parallel QR Editing — Safe Patterns
+
+| Pattern | Safe? | Why |
+|---------+-------+-----|
+| Agent A edits =core/quick_reference.org=, Agent B edits =meeting-bank/quick_reference.org= | Yes | Different files |
+| Agent A and Agent B both edit =quick_reference.org= | No | Edit conflicts |
+| Agent A edits QR sections 1-3, Agent B edits sections 4-6 | Risky | Edits near section boundaries can collide |
+
+*Rule of thumb:* One agent per file. If only one QR exists, use read-only
+reporters + a single writer agent.
+
+** Level 1A/1B Strategic File Agent (runs after QR agents)
+
+Reads the freshly-updated QRs and verifies Level 1B service/app docs (README.org, API.org,
+ARCHITECTURE.org) and Level 1A root docs (ARCHITECTURE, DEPLOYMENT) against them. This agent can also:
+- Delete redundant files (e.g., COMPONENTS.org if QRs cover it)
+- Assess staleness of planning docs, unused config files
+
+** Documentation Rules for Sub-Agents
+
+When including documentation rules in sub-agent prompts, include these key
+points from =DOCUMENTATION_PHILOSOPHY.org=. Sub-agents should also read
+=DOCUMENTATION_PHILOSOPHY.org= for full context.
+
+- *Present-state-only*: no "we removed", "previously", change logs, or tombstone markers
+- *Document the non-obvious*: skip what agents can find by reading code or grepping
+- *Tables over prose*, descriptions 5-10 words max
+- *No line numbers* in component tables
+- *No TypeScript interfaces* reproduced in docs
+- *Single source of truth*: don't duplicate facts from other files
+- *Sizing targets*: simple modules 50-100 lines, medium 100-200, complex 200-350
+- *Update "Last Updated" date* on any file touched
+
+* Phase 3: Consolidated Audit Report
+
+The *coordinating agent* (not a sub-agent) synthesizes all sub-agent reports
+into a single consolidated report. This is the primary deliverable the user
+reviews before approving cleanup work.
+
+** Report Structure
+
+The coordinating agent merges sub-agent findings into four unified tables,
+deduplicating and grouping related items by domain (e.g., "Authorization,"
+"Data Integrity," "Pipeline"). The user sees one report, not N sub-agent dumps.
+
+*** Table 1: Critical + Logical — grouped by domain
+
+Group related findings under domain headings (e.g., "Authorization & Security,"
+"Data Integrity & Race Conditions," "Pipeline & Orchestration," "Data
+Correctness"). Adapt headings to the module being audited.
+
+Each item has all enrichment attributes:
+
+| # | File:Line | Issue | Blast Radius | Coupling | Stateful? | Test Coverage | Suggested Fix |
+
+*** Table 2: Critical + Mechanical
+
+Flat list, no enrichment needed:
+
+| # | File:Line | Issue | Suggested Fix |
+
+*** Table 3: Peripheral + Logical
+
+Enrichment where relevant:
+
+| # | File:Line | Issue | Enrichment (if any) | Suggested Fix |
+
+*** Table 4: Peripheral + Mechanical
+
+Flat list:
+
+| # | File:Line | Issue | Suggested Fix |
+
+*** QR Accuracy Issues
+
+Merged from all sub-agents:
+
+| QR Claim | Reality |
+
+*** Architectural Notes
+
+Bullet points for service/project-level doc updates.
+
+** User Review
+
+*Present the full report to the user.* The user decides:
+- Which items to fix and which to skip or defer
+- Any additional context or constraints (e.g., "this is single-tenant,
+  skip multi-org checks")
+- Priority ordering if time is limited
+
+Record user decisions in a temporary plan file (e.g., =AUDIT_PLAN.md= in
+the module root) so cleanup agents can reference it. Delete the plan file
+after the audit is committed.
+
+** Pre-Cleanup Commit
+
+Before dispatching any cleanup agents, commit all current uncommitted
+changes. This creates a clean rollback point if anything breaks during
+cleanup.
+
+#+begin_example
+git add -A
+git commit -m "pre-audit snapshot: [describe current state]"
+#+end_example
+
+* Phase 4: Code Cleanup
+
+*Goal:* Execute the approved cleanup plan using parallel sub-agents.
+
+*Important:* Code cleanup agents must NOT edit =.org= files. Documentation is
+synced separately in Phase 6 after all code changes are complete. This avoids
+conflicts where multiple agents in different waves would need to update the
+same QR file.
+
+** Wave Design
+
+Group changes into waves where *no two agents in the same wave edit the same
+file.* Use the 2x2 classification to order waves — fix critical+logical first,
+mechanical last.
+
+*** Recommended wave ordering
+
+#+begin_example
+Wave 1: Critical + Logical     (highest impact, needs user's decisions fresh)
+Wave 2: Critical + Logical     (continued, if Wave 1 was split by file ownership)
+Wave 3: Mechanical cleanup     (all tables 2 + 4, split by file ownership)
+Wave 4: Peripheral + Logical   (lower priority, can be dropped if time is short)
+#+end_example
+
+Within each wave, split by file ownership — no two agents in the same wave
+edit the same file:
+
+#+begin_example
+Wave 1 (parallel):  Agent A edits files {1,2,3}
+                    Agent B edits files {4,5,6}
+                    Agent C edits files {7,8,9}
+
+Wave 2 (parallel):  Agent D edits files {1,4,7}  ← touches Wave 1 files, safe because sequential
+                    Agent E edits files {2,5}
+
+Wave 3 (sequential): Agent F does broad rename (touches everything, must be last)
+#+end_example
+
+** Common Wave Patterns
+
+| Task Type | Wave Position | Why |
+|-----------+---------------+-----|
+| Security / auth fixes | Wave 1 | Critical+logical, highest priority |
+| Data integrity / race conditions | Wave 1 | Critical+logical |
+| Pipeline / orchestration fixes | Wave 2 | Critical+logical, may depend on Wave 1 storage changes |
+| Dead code deletion | Mechanical wave | No dependencies, safe to parallelize |
+| Shared utility extraction | Mechanical wave | Creates new files, updates consumers |
+| Import cleanup / formatting | Mechanical wave | Localized to specific files |
+| Cross-cutting renames | Last wave | Touches many files, must see final state |
+| Directory renames | Last wave | Changes all import paths |
+
+** Conflict Detection Checklist
+
+Before launching a wave, verify:
+- [ ] No two agents edit the same file
+- [ ] No agent reads a file that another agent is actively rewriting
+- [ ] Broad renames (directory, import paths) are in the final wave
+- [ ] Build/type-check verification runs after each wave
+
+* Phase 5: Verify + Test
+
+After all waves complete:
+
+1. *Syntax check:* Compile all source files (=python -m py_compile=, =npx tsc --noEmit=, etc.)
+2. *Test suite:* Run existing tests (=pytest=, =npm test=, etc.)
+3. *Fix test breakage:* Audit changes often break existing test mocks (e.g., a function moved or its signature changed). Update test mocks to match the new code — this is expected, not a sign of a bad change.
+4. *Re-run tests:* Confirm all tests pass after fixes.
+5. *Manual QA:* User tests the running app (optional, depends on change scope).
+6. *Fix collisions:* If parallel agents caused import conflicts (e.g., one agent's edit overwrote another's), fix manually.
+
+* Phase 6: Doc Sync
+
+*Goal:* Re-sync all =.org= documentation with the post-cleanup codebase.
+Phase 2 updated docs against the pre-cleanup state; this phase catches
+everything that changed during Phases 4-5.
+
+*Mode:* Git-assisted — sub-agents use =git diff HEAD= to identify what
+changed, then validate against actual code. See =DOCUMENTATION_PHILOSOPHY.org=
+§ "Documentation Sync Workflow" for the full protocol.
+
+Three tiers are updated in sequence: Level 2 first (QRs), then Level 1B
+(service/app strategic), then Level 1A (project-wide strategic).
+
+** Step 1: Level 2 — Quick References (parallel Sonnet agents)
+
+One sub-agent per =quick_reference.org=, all in parallel. Each agent:
+
+1. Reads its QR to understand what's currently documented
+2. Runs =git diff HEAD -- <module path>= to see code changes
+3. Validates every claim against actual code (files exist, names match, patterns accurate)
+4. Updates the QR if anything is stale or missing
+5. Returns a structured summary:
+
+#+begin_example
+MODULE: [module name]
+CHANGES MADE: Yes/No
+SUMMARY: [2-5 bullet points]
+ARCHITECTURAL NOTES: [Items for Level 1B/1A docs, or "None"]
+#+end_example
+
+Each agent receives the documentation rules from Phase 2 (present-state-only,
+tables over prose, etc.) in its prompt.
+
+*Critical:* Each sub-agent edits ONLY its own =quick_reference.org=. No other
+files.
+
+** Step 2: Level 1B — Service/App Strategic Files (parallel Sonnet agents)
+
+After QR agents complete, one agent per service or app updates its local
+strategic files (=README.org=, =API.org=, =ARCHITECTURE.org= at the
+service/app level). Each agent reads the Step 1 QR summaries and validates
+against current code.
+
+| File | Update when sub-agents report... |
+|------+----------------------------------|
+| Service/app README.org | Structural changes, new endpoints, removed components |
+| API.org | Endpoint signature changes, new routes, removed routes |
+| Service/app ARCHITECTURE.org | Internal design decisions, dependency changes |
+
+** Step 3: Level 1A — Project-Wide Strategic Files (main agent or 1 Sonnet agent)
+
+After Steps 1 and 2 complete, update root-level strategic docs based on the
+combined ARCHITECTURAL NOTES from both prior steps.
+
+| File | Update when sub-agents report... |
+|------+----------------------------------|
+| README.org | Structural changes (new/removed dirs, project tree updates) |
+| ARCHITECTURE.org | New cross-cutting decisions, interface changes, tech stack changes |
+| Other root .org files | As applicable |
+
+Level 1A updates are usually small after an audit (counts, dates, removed
+references). The coordinating agent can often handle this directly without a
+sub-agent.
+
+* Phase 7: Commit
+
+Single commit covering all changes:
+
+#+begin_example
+git add -A
+git commit -m "audit: [module] — dead code removal, doc sync, structural cleanup"
+#+end_example
+
+* Anti-Patterns
+
+| Don't | Do Instead |
+|-------+------------|
+| Give one agent 3000+ lines to audit AND edit | Split into read-only reporters + one writer |
+| Have two agents edit the same file in parallel | Assign file ownership per agent |
+| Let sub-agents report to you so you update docs | Have sub-agents do the edits directly (saves context) |
+| Run broad renames mid-workflow | Save renames for the final wave |
+| Skip type-checking between waves | Always verify before launching next wave |
+| Dispatch cleanup without user review | Present findings first, let user decide scope |
+| Update .org files during code cleanup waves | Defer all doc updates to Phase 6 (Doc Sync) |
+| Launch doc sync agents without documentation rules | Include DOCUMENTATION_PHILOSOPHY.org rules in every doc agent prompt |
+| Dump N sub-agent reports to the user | Coordinating agent synthesizes into one consolidated report |
+| Start cleanup without a pre-audit commit | Always commit current state first — clean rollback point |
+| Mix mechanical and logical fixes in the same wave | Logical first (needs attention), mechanical last (batch approval) |
+| Report findings without classification | Every finding gets mechanical/logical + critical/peripheral |
+
+-----
+
+/Last Updated: 2026-03-31/

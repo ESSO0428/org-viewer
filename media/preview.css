@@ -951,6 +951,11 @@ a.file-ref-org:hover {
   background-color: rgba(79, 193, 255, 0.12);
 }
 
+.layer-strategic-1b {
+  color: #61afef;
+  background-color: rgba(97, 175, 239, 0.12);
+}
+
 .layer-quickref {
   color: #c586c0;
   background-color: rgba(197, 134, 192, 0.12);
@@ -1004,9 +1009,10 @@ a.file-ref-org:hover {
   text-decoration: none;
 }
 
-.doc-map-file-strategic { color: #4fc1ff; }
-.doc-map-file-quickref  { color: #c586c0; }
-.doc-map-file-other     { color: #9cdcfe; }
+.doc-map-file-strategic    { color: #4fc1ff; }
+.doc-map-file-strategic-1b { color: #61afef; }
+.doc-map-file-quickref     { color: #c586c0; }
+.doc-map-file-other        { color: #9cdcfe; }
 
 /* Active (currently viewed) file */
 .doc-map-active {
@@ -1028,6 +1034,24 @@ a.file-ref-org:hover {
   background-color: rgba(128, 128, 128, 0.3);
   margin-left: 8px;
   flex-shrink: 0;
+}
+
+/* Quick Reference sub-header divider within a strategic section */
+.doc-map-qr-divider {
+  font-size: 0.75em;
+  font-weight: 600;
+  color: #c586c0;
+  opacity: 0.7;
+  padding: 8px 10px 4px;
+  margin-top: 4px;
+  border-top: 1px solid rgba(197, 134, 192, 0.15);
+  letter-spacing: 0.03em;
+}
+
+/* Nested QR subdirectory label inside a 1B group */
+.doc-map-qr-subdir {
+  padding-left: 24px;
+  opacity: 0.75;
 }
 
 /* File icon */
@@ -1052,29 +1076,59 @@ a.file-ref-org:hover {
 }
 
 /* ═══════════════════════════════════════
-   Template Tab
+   Templates Tab
    ═══════════════════════════════════════ */
 .template-container {
   padding: 0;
 }
 
-.template-copy-bar {
+.template-nav {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 0 14px;
+  gap: 0;
   border-bottom: 1px solid var(--vscode-panel-border, #333);
-  margin-bottom: 16px;
   position: sticky;
   top: 0;
   background-color: var(--vscode-editor-background);
   z-index: 5;
 }
 
-.template-title {
-  font-size: 1em;
-  font-weight: 600;
+.template-nav-btn {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--vscode-descriptionForeground, #888);
+  font-family: inherit;
+  font-size: 0.82em;
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+
+.template-nav-btn:hover {
   color: var(--vscode-editor-foreground);
+}
+
+.template-nav-btn.active {
+  color: var(--vscode-editor-foreground);
+  border-bottom-color: var(--vscode-focusBorder, #007acc);
+}
+
+.template-body {
+  padding: 0;
+}
+
+.template-copy-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--vscode-panel-border, #333);
+  margin-bottom: 16px;
+  position: sticky;
+  top: 35px;
+  background-color: var(--vscode-editor-background);
+  z-index: 4;
 }
 
 .template-copy-btn {
@@ -1169,4 +1223,480 @@ a.file-ref-org:hover {
   color: #dcdcaa;
   min-width: 4ch;
   text-align: right;
+}
+
+/* ═══════════════════════════════════════
+   Mermaid Diagram Canvas — Container
+   ═══════════════════════════════════════ */
+
+.mermaid-wrap {
+  position: relative;
+  margin: 1.2em 0;
+  border: 1px solid rgba(79, 193, 255, 0.2);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #141c25;
+}
+
+.mermaid-viewport {
+  width: 100%;
+  height: 500px;
+  overflow: hidden;
+  cursor: grab;
+  position: relative;
+  /* Prevent browser/VS Code from claiming scroll gestures over this element */
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+.mermaid-viewport:active {
+  cursor: grabbing;
+}
+
+.mermaid-render-error {
+  display: block;
+  padding: 12px 16px;
+  color: #f48771;
+  font-size: 12px;
+  font-family: var(--vscode-editor-fontFamily, monospace);
+  opacity: 0.8;
+}
+
+.mermaid-canvas {
+  display: inline-block;
+  transform-origin: 0 0;
+  user-select: none;
+  padding: 20px;
+}
+
+/* SVG root: remove mermaid's injected background and constrain nothing */
+.mermaid-canvas svg {
+  display: block;
+  max-width: none !important;
+  background: transparent !important;
+}
+
+/* Mermaid injects a background <rect> as first child of the SVG — strip it */
+.mermaid-canvas svg > rect:first-child {
+  fill: transparent !important;
+  stroke: none !important;
+}
+
+.mermaid-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.35);
+  border-bottom: 1px solid rgba(79, 193, 255, 0.15);
+}
+
+.mermaid-controls-label {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.35);
+  margin-left: auto;
+  font-family: var(--vscode-editor-fontFamily, monospace);
+  letter-spacing: 0.03em;
+}
+
+.mermaid-btn {
+  background: rgba(79, 193, 255, 0.08);
+  border: 1px solid rgba(79, 193, 255, 0.25);
+  color: #9cdcfe;
+  border-radius: 4px;
+  padding: 2px 9px;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  line-height: 1.4;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.mermaid-btn:hover {
+  background: rgba(79, 193, 255, 0.18);
+  border-color: rgba(79, 193, 255, 0.5);
+  color: #4fc1ff;
+}
+
+/* ═══════════════════════════════════════
+   Mermaid SVG Overrides
+   Force !important to win over mermaid's injected <style> block inside the SVG.
+   Edge labels use HTML foreignObject — need color: not fill: for their text.
+   ═══════════════════════════════════════ */
+
+/* Node shapes (rect, circle, ellipse, polygon, rhombus, etc.) */
+.mermaid-canvas .node rect,
+.mermaid-canvas .node circle,
+.mermaid-canvas .node ellipse,
+.mermaid-canvas .node polygon,
+.mermaid-canvas .node path {
+  fill: #1b3a5c !important;
+  stroke: #4fc1ff !important;
+  stroke-width: 1.5px !important;
+}
+
+/* Node text */
+.mermaid-canvas .node .label,
+.mermaid-canvas .node text,
+.mermaid-canvas .node span,
+.mermaid-canvas .nodeLabel,
+.mermaid-canvas .label {
+  fill: #d4d4d4 !important;
+  color: #d4d4d4 !important;
+}
+
+/* Flowchart edges — must set fill:none or the closed path curve fills solid black */
+.mermaid-canvas .edgePath .path,
+.mermaid-canvas .edgePaths path,
+.mermaid-canvas .flowchart-link,
+.mermaid-canvas path.flowchart-link,
+.mermaid-canvas path.er.entityBox {
+  fill: none !important;
+  stroke: #9cdcfe !important;
+  stroke-width: 1.5px !important;
+}
+
+/* Arrowheads */
+.mermaid-canvas .arrowheadPath,
+.mermaid-canvas .arrowMarker path,
+.mermaid-canvas marker path,
+.mermaid-canvas .marker {
+  fill: #9cdcfe !important;
+  stroke: #9cdcfe !important;
+}
+
+/* Edge label boxes — these are HTML inside foreignObject */
+.mermaid-canvas .edgeLabel rect,
+.mermaid-canvas .labelBkg {
+  fill: #1e2d3d !important;
+  stroke: #3c5068 !important;
+}
+.mermaid-canvas .edgeLabel,
+.mermaid-canvas .edgeLabel span,
+.mermaid-canvas .edgeLabel p,
+.mermaid-canvas .edgeLabel div {
+  background-color: #1e2d3d !important;
+  color: #9cdcfe !important;
+}
+
+/* Subgraph / cluster */
+.mermaid-canvas .cluster rect {
+  fill: #0f1e2d !important;
+  stroke: #3c5068 !important;
+  stroke-width: 1px !important;
+}
+.mermaid-canvas .cluster-label,
+.mermaid-canvas .cluster-label text,
+.mermaid-canvas .cluster-label span,
+.mermaid-canvas g.cluster > text {
+  fill: #4fc1ff !important;
+  color: #4fc1ff !important;
+  font-weight: 600 !important;
+}
+
+/* Title text inside diagrams */
+.mermaid-canvas .flowchartTitleText,
+.mermaid-canvas .titleText {
+  fill: #4fc1ff !important;
+}
+
+/* All SVG text fallback */
+.mermaid-canvas svg text {
+  fill: #d4d4d4 !important;
+}
+
+/* ═══════════════════════════════════════
+   Sequence Diagram overrides
+   ═══════════════════════════════════════ */
+
+/* Participant boxes */
+.mermaid-canvas rect.actor {
+  fill: #1b3a5c !important;
+  stroke: #4fc1ff !important;
+}
+.mermaid-canvas text.actor,
+.mermaid-canvas text.actor > tspan {
+  fill: #d4d4d4 !important;
+}
+
+/* Lifelines */
+.mermaid-canvas line.actor-line,
+.mermaid-canvas .actor-line {
+  stroke: #3c5068 !important;
+}
+
+/* Activation bars */
+.mermaid-canvas rect.activation0,
+.mermaid-canvas rect.activation1,
+.mermaid-canvas rect.activation2 {
+  fill: #1b3a5c !important;
+  stroke: #4fc1ff !important;
+}
+
+/* Notes */
+.mermaid-canvas rect.note {
+  fill: #1e2a36 !important;
+  stroke: #3c5068 !important;
+}
+.mermaid-canvas text.noteText,
+.mermaid-canvas text.noteText > tspan {
+  fill: #d4d4d4 !important;
+}
+
+/* Loop / alt / opt box outline */
+.mermaid-canvas rect.labelBox {
+  fill: #0f1e2d !important;
+  stroke: #3c5068 !important;
+}
+.mermaid-canvas text.labelText,
+.mermaid-canvas text.loopText,
+.mermaid-canvas text.loopText > tspan {
+  fill: #9cdcfe !important;
+}
+
+/* Loop/alt border rect */
+.mermaid-canvas rect.loopLine,
+.mermaid-canvas line.loopLine {
+  stroke: #3c5068 !important;
+}
+
+/* Signal arrows and text */
+.mermaid-canvas .messageLine0,
+.mermaid-canvas .messageLine1 {
+  stroke: #9cdcfe !important;
+}
+.mermaid-canvas text.messageText,
+.mermaid-canvas text.messageText > tspan {
+  fill: #d4d4d4 !important;
+}
+
+/* ═══════════════════════════════════════
+   Gantt Chart overrides
+   ═══════════════════════════════════════ */
+
+/* Section backgrounds */
+.mermaid-canvas .mermaid-gantt rect.section,
+.mermaid-canvas rect.section {
+  fill: #0f1e2d !important;
+  stroke: none !important;
+}
+
+/* Section titles */
+.mermaid-canvas text.sectionTitle,
+.mermaid-canvas .sectionTitle {
+  fill: #4fc1ff !important;
+}
+
+/* Task bars */
+.mermaid-canvas rect.task,
+.mermaid-canvas rect.task0,
+.mermaid-canvas rect.task1 {
+  fill: #1b3a5c !important;
+  stroke: #4fc1ff !important;
+}
+.mermaid-canvas rect.done,
+.mermaid-canvas rect.done0,
+.mermaid-canvas rect.done1 {
+  fill: #1a3a2a !important;
+  stroke: #4ec9b0 !important;
+}
+.mermaid-canvas rect.active,
+.mermaid-canvas rect.active0,
+.mermaid-canvas rect.active1 {
+  fill: #2d2540 !important;
+  stroke: #c586c0 !important;
+}
+.mermaid-canvas rect.crit {
+  fill: #3a1a1a !important;
+  stroke: #f48771 !important;
+}
+
+/* Task text */
+.mermaid-canvas text.taskText,
+.mermaid-canvas text.taskTextOutside,
+.mermaid-canvas text.taskTextOutsideRight,
+.mermaid-canvas text.taskTextOutsideLeft {
+  fill: #d4d4d4 !important;
+}
+
+/* Grid lines */
+.mermaid-canvas .grid .tick line,
+.mermaid-canvas .grid path {
+  stroke: #2a3a4a !important;
+}
+.mermaid-canvas .grid .tick text {
+  fill: #858585 !important;
+}
+
+/* Today marker */
+.mermaid-canvas line.today {
+  stroke: #c586c0 !important;
+  stroke-width: 2px !important;
+}
+
+/* ═══════════════════════════════════════
+   Git Graph overrides
+   Selectors verified against mermaid v11 gitGraph source (node_modules).
+   Key findings: branch lines are <line class="branch branch0-7"> not .branch-line;
+   arrows are <path class="arrow arrow0-7">; commit circles are in g.commit-bullets;
+   branch label background is rect.branchLabelBkg (was never targeted before).
+   ═══════════════════════════════════════ */
+
+/* Branch lines — mermaid generates class="branch branch0" .. "branch7"
+   These are <line> elements so fill doesn't apply, but stroke needs overriding */
+.mermaid-canvas line.branch,
+.mermaid-canvas .gitGraph line.branch {
+  stroke-opacity: 0.9 !important;
+  stroke-width: 2px !important;
+}
+
+/* Merge/cherry-pick arrows — <path class="arrow arrow0-7">
+   fill:none MUST be set here — this is the root cause of the black blobs */
+.mermaid-canvas path.arrow,
+.mermaid-canvas .gitGraph path.arrow {
+  fill: none !important;
+  stroke-width: 2px !important;
+  stroke-linecap: round !important;
+}
+
+/* Catch-all: any other path in gitGraph that isn't a commit highlight */
+.mermaid-canvas .gitGraph path:not(.commit-highlight) {
+  fill: none !important;
+}
+
+/* Commit circles — lives inside g.commit-bullets (plural), class="commit commit0-7" */
+.mermaid-canvas g.commit-bullets circle,
+.mermaid-canvas circle.commit {
+  stroke-width: 2px !important;
+}
+
+/* Cherry-pick commits — class="commit commit-cherry-pick" on the circle */
+.mermaid-canvas circle.commit-cherry-pick {
+  fill: #c586c0 !important;
+  stroke: #c586c0 !important;
+}
+
+/* Merge commit markers */
+.mermaid-canvas circle.commit-merge {
+  stroke-width: 3px !important;
+}
+
+/* Commit label text and its background rect */
+.mermaid-canvas text.commit-label {
+  fill: #d4d4d4 !important;
+  font-size: 11px !important;
+}
+.mermaid-canvas rect.commit-label-bkg {
+  fill: #1a2636 !important;
+  stroke: none !important;
+  opacity: 0.85 !important;
+}
+
+/* Branch label pill — rect.branchLabelBkg is the actual generated class (was missing) */
+.mermaid-canvas rect.branchLabelBkg {
+  fill: #1e2a36 !important;
+  stroke: #3c5068 !important;
+}
+.mermaid-canvas .branchLabel text {
+  fill: #4fc1ff !important;
+  font-weight: 600 !important;
+}
+
+/* Per-branch colors (0-7) — override mermaid's defaults with VS Code palette */
+.mermaid-canvas .commit0, .mermaid-canvas .branch0 { stroke: #4fc1ff !important; }
+.mermaid-canvas .commit1, .mermaid-canvas .branch1 { stroke: #c586c0 !important; }
+.mermaid-canvas .commit2, .mermaid-canvas .branch2 { stroke: #4ec9b0 !important; }
+.mermaid-canvas .commit3, .mermaid-canvas .branch3 { stroke: #dcdcaa !important; }
+.mermaid-canvas .commit4, .mermaid-canvas .branch4 { stroke: #9cdcfe !important; }
+.mermaid-canvas .commit5, .mermaid-canvas .branch5 { stroke: #ce9178 !important; }
+.mermaid-canvas .commit6, .mermaid-canvas .branch6 { stroke: #6a9955 !important; }
+.mermaid-canvas .commit7, .mermaid-canvas .branch7 { stroke: #f48771 !important; }
+
+/* Commit circle fills should match branch stroke color */
+.mermaid-canvas circle.commit0 { fill: #4fc1ff !important; stroke: #4fc1ff !important; }
+.mermaid-canvas circle.commit1 { fill: #c586c0 !important; stroke: #c586c0 !important; }
+.mermaid-canvas circle.commit2 { fill: #4ec9b0 !important; stroke: #4ec9b0 !important; }
+.mermaid-canvas circle.commit3 { fill: #dcdcaa !important; stroke: #dcdcaa !important; }
+.mermaid-canvas circle.commit4 { fill: #9cdcfe !important; stroke: #9cdcfe !important; }
+.mermaid-canvas circle.commit5 { fill: #ce9178 !important; stroke: #ce9178 !important; }
+.mermaid-canvas circle.commit6 { fill: #6a9955 !important; stroke: #6a9955 !important; }
+.mermaid-canvas circle.commit7 { fill: #f48771 !important; stroke: #f48771 !important; }
+
+/* Arrows per branch */
+.mermaid-canvas path.arrow0 { stroke: #4fc1ff !important; }
+.mermaid-canvas path.arrow1 { stroke: #c586c0 !important; }
+.mermaid-canvas path.arrow2 { stroke: #4ec9b0 !important; }
+.mermaid-canvas path.arrow3 { stroke: #dcdcaa !important; }
+.mermaid-canvas path.arrow4 { stroke: #9cdcfe !important; }
+.mermaid-canvas path.arrow5 { stroke: #ce9178 !important; }
+.mermaid-canvas path.arrow6 { stroke: #6a9955 !important; }
+.mermaid-canvas path.arrow7 { stroke: #f48771 !important; }
+
+/* Tag labels */
+.mermaid-canvas .gitGraph g.tag polygon,
+.mermaid-canvas .gitGraph g.tag rect {
+  fill: #2d2540 !important;
+  stroke: #c586c0 !important;
+}
+.mermaid-canvas .gitGraph g.tag text {
+  fill: #c586c0 !important;
+  font-size: 11px !important;
+}
+
+/* ═══════════════════════════════════════
+   Error display block
+   ═══════════════════════════════════════ */
+
+.mermaid-error-block {
+  padding: 12px 16px 8px;
+}
+
+.mermaid-error-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.mermaid-error-icon {
+  color: #f48771;
+  font-size: 14px;
+}
+
+.mermaid-error-title {
+  color: #f48771;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.mermaid-error-copy-btn {
+  margin-left: auto;
+  background: rgba(244, 135, 113, 0.1);
+  border: 1px solid rgba(244, 135, 113, 0.3);
+  color: #f48771;
+  border-radius: 4px;
+  padding: 2px 10px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.mermaid-error-copy-btn:hover {
+  background: rgba(244, 135, 113, 0.2);
+}
+
+.mermaid-error-detail {
+  font-family: var(--vscode-editor-fontFamily, monospace);
+  font-size: 11.5px;
+  color: #ce9178;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(244, 135, 113, 0.15);
+  border-radius: 4px;
+  padding: 8px 12px;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+  max-height: 200px;
+  overflow-y: auto;
 }

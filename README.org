@@ -1,5 +1,5 @@
 #+TITLE: Org Viewer — Developer Reference
-#+DATE: 2026-03-10
+#+DATE: 2026-04-13
 
 * Overview
 
@@ -15,12 +15,13 @@ VS Code extension for live-previewing .org (Emacs Org-mode) and .md (Markdown) f
 | src/parsers/orgParser.ts | Org pipeline: uniorg-parse → orgMetadata → uniorg-rehype → rehype-raw → rehype-slug → rehype-stringify |
 | src/parsers/orgMetadata.ts | Custom uniorg plugin for metadata, checkboxes, display math, drawers, CLOCK |
 | src/parsers/mdParser.ts | Markdown pipeline: remark-parse → remark-gfm → remark-rehype → rehype-raw → rehype-slug → rehype-stringify |
-| src/webview.ts | Browser-side: highlight.js, collapsible sections, TOC, sticky headings, file ref detection, anchor links, doc map, template view |
-| src/templateContent.ts | Embedded documentation philosophy template (.org text constant) |
+| src/webview.ts | Browser-side: highlight.js, mermaid rendering, collapsible sections, TOC, sticky headings, file ref detection, anchor links, doc map, template view |
+| src/webview/mermaid.ts | Mermaid rendering module: detects mermaid code blocks, renders via window.mermaid, sets up pan/zoom canvas per diagram |
 | src/tokenCount.ts | Token counting via gpt-tokenizer (cl100k_base encoding) |
 | src/util.ts | getNonce(), getUri() helpers |
-| media/preview.css | Theme-aware styles, highlight.js Dark+ tokens, TOC sidebar, file ref colors |
+| media/preview.css | Theme-aware styles, highlight.js Dark+ tokens, TOC sidebar, file ref colors, mermaid diagram canvas |
 | media/preview.js | Bundled webview script (built from src/webview.ts by esbuild) |
+| media/mermaid.min.js | Mermaid v11 browser bundle (copied from node_modules at build time) |
 | esbuild.js | Dual-target bundler: extension (Node.js/CJS) + webview (browser/IIFE) + tests |
 | test/ | Mocha test suite bundled through esbuild |
 | demo/ | .org and .md test files; structured into demo/parsers/ and demo/webview/ subdirectories (~3300 lines total) |
@@ -107,6 +108,30 @@ Runs at the uniorg AST level (before conversion to HTML). Handles features that 
 | Doc Map discovery | Scans workspace for .org files, classifies by layer, counts tokens per file, sends to webview |
 | Image rewriting | rewriteImageSrcs() rewrites relative img src paths to webview-safe URIs |
 | CSP | Nonces for styles and scripts; img-src whitelist for webview resources |
+
+** Mermaid Diagram Rendering (preview.ts + webview/mermaid.ts)
+
+Mermaid diagrams in both .org (=#+BEGIN_SRC mermaid=) and .md (=```mermaid=) files are rendered as interactive canvases.
+
+Pipeline:
+
+#+BEGIN_EXAMPLE
+parser output: <pre><code class="language-mermaid">...</code></pre>
+  → renderMermaidDiagrams()   (webview/mermaid.ts, runs before highlight.js)
+  → DOM restructure            (replace <pre> with .mermaid-wrap canvas structure)
+  → mermaid.run()              (renders source text → inline SVG, one diagram at a time)
+  → requestAnimationFrame      (yield for post-render layout to settle)
+  → setupPanZoom()             (attach wheel/pointer events, calculate fit-to-viewport scale)
+#+END_EXAMPLE
+
+| Concern | Implementation |
+|---------|----------------|
+| Script loading | =media/mermaid.min.js= loaded as separate =<script>= tag (not bundled) so esbuild doesn't need to process it |
+| CSP | =style-src 'unsafe-inline'= added so mermaid's SVG-internal =<style>= block is allowed |
+| Theme | =theme: 'base'= with explicit =themeVariables= — the only mermaid theme that is fully customizable |
+| Error isolation | Each diagram renders in its own =try/catch=; a broken diagram shows inline error with copy button, others are unaffected |
+| Pan/zoom | Wheel event with =capture: true= (VS Code webview compat); pointer drag with =setPointerCapture=; fit-to-viewport on init |
+| Fit-to-viewport | After render, scale = =Math.min(2.5, vpW/svgW, vpH/svgH)= — zooms in for small diagrams, out for large ones |
 
 ** Template Tab (preview.ts + webview.ts + templateContent.ts)
 
@@ -264,9 +289,14 @@ vsce publish          # Push to Marketplace (needs Azure PAT)
 - If diagrams still show gaps, lower the value toward 1.0; if regular code feels too cramped, raise toward 1.3
 - Section indent controlled by =.section-body= padding-left (0.75rem) + margin-left (0.2rem) in preview.css
 
+** Mermaid Diagrams
+- Some exotic diagram types (xychart-beta, block-beta) may fail in the bundled context — error is shown inline with copy button
+- Gantt task text truncation is a mermaid layout-time decision, not fixable via CSS
+- Timeline and GitGraph post-render layout requires a requestAnimationFrame yield; very slow machines may still measure SVG dimensions too early
+
 ** Lower Priority
 - Footnotes with complex inline content partially render
 - Radio targets don't auto-link subsequent mentions
 
 ---
-/Last Updated/: 2026-03-10
+/Last Updated/: 2026-04-13

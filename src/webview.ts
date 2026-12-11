@@ -11,10 +11,12 @@
  * 6. Clickable .org file references (opens in editor)
  * 7. Doc Map toggle — workspace .org file tree view
  * 8. Heading flash animation on TOC/anchor navigation
- * 9. Template tab — documentation philosophy with copy-to-clipboard
+ * 9. Templates tab — documentation templates with copy-to-clipboard
+ * 10. Mermaid diagrams
  */
 
 import hljs from "highlight.js/lib/common";
+import { renderMermaidDiagrams } from "./webview/mermaid";
 
 // VS Code webview API for messaging back to the extension host
 declare function acquireVsCodeApi(): {
@@ -28,7 +30,8 @@ interface WebviewState {
   tocCollapsed?: boolean;
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  await renderMermaidDiagrams(copyText);
   highlightCode();
   buildSections();
   setStickyOffsets();
@@ -87,8 +90,10 @@ function buildSections(): void {
 
       child.classList.add("section-heading");
       child.addEventListener("click", (e) => {
-        if ((e.target as HTMLElement).closest("a")) return;
-        if ((e.target as HTMLElement).closest(".file-ref")) return;
+        const target = e.target as HTMLElement;
+        if (target.closest("a") || target.closest(".file-ref")) return;
+        // Clicks on the empty space next to the title don't count
+        if (target === child) return;
 
         const body = section.querySelector(
           ":scope > .section-body"
@@ -294,29 +299,7 @@ function buildToc(): void {
   const list = document.createElement("div");
   list.className = "toc-items";
 
-  headings.forEach((heading) => {
-    const id = heading.getAttribute("data-toc-id") || "";
-    const level = headingLevel(heading);
-
-    const clone = heading.cloneNode(true) as HTMLElement;
-    const toggleEl = clone.querySelector(".section-toggle");
-    if (toggleEl) toggleEl.remove();
-    const text = clone.textContent?.trim() || "";
-
-    const item = document.createElement("a");
-    item.className = `toc-item toc-level-${level}`;
-    item.setAttribute("data-toc-id", id);
-    item.textContent = text;
-    item.title = text;
-    item.addEventListener("click", (e) => {
-      e.preventDefault();
-      heading.scrollIntoView({ behavior: "smooth", block: "center" });
-      flashHeading(heading);
-    });
-
-    list.appendChild(item);
-  });
-
+  fillToc(list);
   nav.appendChild(list);
 
   // Drag handle for resizing the TOC width (non-persistent)
@@ -349,6 +332,54 @@ function buildToc(): void {
   document.body.classList.add("has-toc");
 }
 
+function fillToc(list: HTMLElement): void {
+  const headings = document.querySelectorAll<HTMLElement>(".section-heading");
+
+  headings.forEach((heading) => {
+    const id = heading.getAttribute("data-toc-id") || "";
+    const level = headingLevel(heading);
+
+    const clone = heading.cloneNode(true) as HTMLElement;
+    const toggleEl = clone.querySelector(".section-toggle");
+    if (toggleEl) toggleEl.remove();
+    const text = clone.textContent?.trim() || "";
+
+    const item = document.createElement("a");
+    item.className = `toc-item toc-level-${level}`;
+    item.setAttribute("data-toc-id", id);
+    item.textContent = text;
+    item.title = text;
+    item.addEventListener("click", (e) => {
+      e.preventDefault();
+      heading.scrollIntoView({ behavior: "smooth", block: "center" });
+      flashHeading(heading);
+    });
+
+    list.appendChild(item);
+  });
+}
+
+/** Update the TOC after the document has changed. */
+function updateToc(): void {
+  const list = document.querySelector<HTMLElement>(".doc-toc .toc-items");
+  if (!list) {
+    buildToc();
+    restoreTocState();
+    return;
+  }
+
+  const article = document.querySelector<HTMLElement>(".doc-preview");
+  const badge = document.querySelector<HTMLElement>(".toc-token-count");
+  const tokens = parseInt(article?.dataset.tokenCount || "0", 10);
+  if (badge && tokens) {
+    badge.textContent = formatTokenCount(tokens) + " tokens";
+    badge.title = `${tokens.toLocaleString()} tokens (cl100k estimate)`;
+  }
+
+  list.innerHTML = "";
+  fillToc(list);
+}
+
 function formatTokenCount(count: number): string {
   if (count >= 1000) {
     return `${(count / 1000).toFixed(1)}k`;
@@ -360,7 +391,8 @@ function formatTokenCount(count: number): string {
 
 let docMapLoaded = false;
 let templateLoaded = false;
-let templateRawOrg = "";
+const templateSources: Record<string, string> = {};
+let activeTemplate = "";
 
 function buildViewToggle(): void {
   const article = document.querySelector(".doc-preview");
@@ -381,7 +413,7 @@ function buildViewToggle(): void {
 
   const templateBtn = document.createElement("button");
   templateBtn.className = "view-toggle-btn";
-  templateBtn.textContent = "Template";
+  templateBtn.textContent = "Templates";
   templateBtn.setAttribute("data-view", "template");
 
   const feedbackBtn = document.createElement("button");
@@ -408,7 +440,7 @@ function buildViewToggle(): void {
   const templateContainer = document.createElement("div");
   templateContainer.className = "template-container";
   templateContainer.style.display = "none";
-  templateContainer.innerHTML = `<div class="doc-map-loading">Loading template...</div>`;
+  templateContainer.innerHTML = `<div class="doc-map-loading">Loading templates...</div>`;
   mapContainer.parentElement?.insertBefore(templateContainer, mapContainer.nextSibling);
 
   // Create the feedback container (hidden initially)
@@ -461,7 +493,7 @@ function buildViewToggle(): void {
 
     if (!templateLoaded) {
       templateLoaded = true;
-      vscode.postMessage({ command: "getTemplate" });
+      vscode.postMessage({ command: "getTemplateList" });
     }
   });
 
@@ -520,7 +552,7 @@ function buildFeedbackPage(): string {
 interface DocFileEntry {
   name: string;
   path: string;
-  layer: "strategic" | "quickref" | "other";
+  layer: "strategic" | "strategic-1b" | "quickref" | "other";
   dir: string;
   tokens: number;
 }
@@ -528,18 +560,22 @@ interface DocFileEntry {
 function setupMessageListener(): void {
   window.addEventListener("message", (event) => {
     const message = event.data;
-    if (message.command === "docFileMap") {
+    if (message.command === "contentUpdate") {
+      updateContent(message);
+    } else if (message.command === "docFileMap") {
       renderDocMap(message.files as DocFileEntry[]);
+    } else if (message.command === "templateList") {
+      renderTemplateList(message.templates as TemplateEntry[]);
     } else if (message.command === "templateData") {
-      templateRawOrg = message.raw as string;
-      renderTemplate(message.html as string);
+      templateSources[message.id] = message.raw as string;
+      renderTemplate(message.id as string, message.html as string);
     } else if (message.command === "clipboardCopied") {
       const btn = document.querySelector(".template-copy-btn");
       if (btn) {
         btn.textContent = "Copied!";
         btn.classList.add("copied");
         setTimeout(() => {
-          btn.textContent = "Copy to Clipboard";
+          btn.textContent = "Copy .org to Clipboard";
           btn.classList.remove("copied");
         }, 2000);
       }
@@ -547,24 +583,111 @@ function setupMessageListener(): void {
   });
 }
 
-function renderTemplate(html: string): void {
+function copyText(text: string): void {
+  vscode.postMessage({ command: "copyToClipboard", text });
+}
+
+interface ContentUpdate {
+  html: string;
+  tokens: number;
+  docUri: string;
+  currentFile: string;
+}
+
+/** Replace the document without reloading the page, keeping its state. */
+async function updateContent(update: ContentUpdate): Promise<void> {
+  const article = document.querySelector<HTMLElement>(".doc-preview");
+  if (!article) return;
+
+  const scrollY = window.scrollY;
+  const collapsed = new Set<string>();
+  article
+    .querySelectorAll<HTMLElement>(".doc-section.is-collapsed > .section-heading")
+    .forEach((heading) => collapsed.add(headingText(heading)));
+
+  article.dataset.tokenCount = String(update.tokens);
+  article.dataset.docUri = update.docUri;
+  article.dataset.currentFile = update.currentFile;
+  article.innerHTML = update.html;
+
+  await renderMermaidDiagrams(copyText);
+  highlightCode();
+  buildSections();
+  setStickyOffsets();
+  linkifyFileReferences();
+
+  article.querySelectorAll<HTMLElement>(".section-heading").forEach((heading) => {
+    if (!collapsed.has(headingText(heading))) return;
+    const section = heading.closest(".doc-section");
+    section?.classList.add("is-collapsed");
+    section?.querySelector(":scope > .section-body")?.classList.add("collapsed");
+    const toggle = heading.querySelector(".section-toggle");
+    if (toggle) toggle.textContent = "\u25B6";
+  });
+
+  updateToc();
+  window.scrollTo(0, scrollY);
+}
+
+function headingText(heading: HTMLElement): string {
+  const clone = heading.cloneNode(true) as HTMLElement;
+  clone.querySelector(".section-toggle")?.remove();
+  return clone.textContent?.trim() || "";
+}
+
+interface TemplateEntry {
+  id: string;
+  title: string;
+}
+
+function renderTemplateList(templates: TemplateEntry[]): void {
   const container = document.querySelector(".template-container");
   if (!container) return;
 
-  let markup = `<div class="template-copy-bar">`;
-  markup += `<span class="template-title">Documentation Philosophy Template</span>`;
-  markup += `<button class="template-copy-btn">Copy to Clipboard</button>`;
-  markup += `</div>`;
-  markup += `<div class="template-content">${html}</div>`;
+  if (templates.length === 0) {
+    container.innerHTML = `<div class="doc-map-loading">No templates found.</div>`;
+    return;
+  }
 
+  let markup = `<div class="template-nav">`;
+  for (const { id, title } of templates) {
+    markup += `<button class="template-nav-btn" data-template-id="${esc(id)}">${esc(title)}</button>`;
+  }
+  markup += `</div>`;
+  markup += `<div class="template-body"><div class="doc-map-loading">Select a template above</div></div>`;
   container.innerHTML = markup;
 
-  const copyBtn = container.querySelector(".template-copy-btn");
-  if (copyBtn) {
-    copyBtn.addEventListener("click", () => {
-      vscode.postMessage({ command: "copyToClipboard", text: templateRawOrg });
+  const buttons = container.querySelectorAll<HTMLElement>(".template-nav-btn");
+  buttons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const id = button.dataset.templateId;
+      if (!id || id === activeTemplate) return;
+
+      buttons.forEach((other) => other.classList.remove("active"));
+      button.classList.add("active");
+      activeTemplate = id;
+
+      const body = container.querySelector(".template-body");
+      if (body) body.innerHTML = `<div class="doc-map-loading">Loading template...</div>`;
+      vscode.postMessage({ command: "getTemplate", id });
     });
-  }
+  });
+  buttons[0].click();
+}
+
+function renderTemplate(id: string, html: string): void {
+  const body = document.querySelector(".template-container .template-body");
+  if (!body) return;
+
+  let markup = `<div class="template-copy-bar">`;
+  markup += `<button class="template-copy-btn">Copy .org to Clipboard</button>`;
+  markup += `</div>`;
+  markup += `<div class="template-content">${html}</div>`;
+  body.innerHTML = markup;
+
+  body.querySelector(".template-copy-btn")?.addEventListener("click", () => {
+    copyText(templateSources[id]);
+  });
 }
 
 function renderDocMap(files: DocFileEntry[]): void {
@@ -575,166 +698,112 @@ function renderDocMap(files: DocFileEntry[]): void {
   const currentFile = article?.dataset.currentFile || "";
 
   const strategic = files.filter((f) => f.layer === "strategic");
+  const subProject = files.filter((f) => f.layer === "strategic-1b");
   const quickrefs = files.filter((f) => f.layer === "quickref");
   const other = files.filter((f) => f.layer === "other");
 
-  const strategicTotal = strategic.reduce((s, f) => s + f.tokens, 0);
-  const quickrefTotal = quickrefs.reduce((s, f) => s + f.tokens, 0);
-  const otherTotal = other.reduce((s, f) => s + f.tokens, 0);
-  const grandTotal = files.reduce((s, f) => s + f.tokens, 0);
+  // Quick references belong to the sub-project whose directory they are in
+  const projectDirs = [...new Set(subProject.map((f) => f.dir))].sort();
+  const projectOf = (f: DocFileEntry) =>
+    projectDirs.find((dir) => f.path.startsWith(dir + "/"));
+  const rootQuickrefs = quickrefs.filter((f) => !projectOf(f));
+  const projectQuickrefs = quickrefs.filter((f) => projectOf(f));
 
-  // Group quickrefs by directory
-  const qrByDir = new Map<string, DocFileEntry[]>();
-  for (const f of quickrefs) {
-    const group = qrByDir.get(f.dir) || [];
-    group.push(f);
-    qrByDir.set(f.dir, group);
-  }
+  const tokens = (entries: DocFileEntry[]) => entries.reduce((sum, f) => sum + f.tokens, 0);
+  const groupBy = (entries: DocFileEntry[], key: (f: DocFileEntry) => string) => {
+    const groups = new Map<string, DocFileEntry[]>();
+    for (const f of entries) {
+      groups.set(key(f), [...(groups.get(key(f)) || []), f]);
+    }
+    return groups;
+  };
 
-  // Group other files by directory
-  const otherByDir = new Map<string, DocFileEntry[]>();
-  for (const f of other) {
-    const key = f.dir || "(root)";
-    const group = otherByDir.get(key) || [];
-    group.push(f);
-    otherByDir.set(key, group);
-  }
+  const connector = `<span class="doc-map-connector"></span>`;
+  const fileLink = (f: DocFileEntry, kind: string, depth: number, showDir = false) => {
+    const active = f.path === currentFile ? " doc-map-active" : "";
+    let link = `<a class="doc-map-file doc-map-file-${kind}${active}" data-path="${esc(f.path)}" title="${esc(f.path)}">`;
+    link += connector.repeat(depth);
+    link += `<span class="doc-map-icon">&#128196;</span>`;
+    link += `<span class="doc-map-name">${esc(f.name)}</span>`;
+    if (showDir && f.dir) link += `<span class="doc-map-dir">${esc(f.dir)}/</span>`;
+    link += `<span class="doc-map-tokens" title="${f.tokens.toLocaleString()} tokens">${formatTokenCount(f.tokens)}</span>`;
+    return link + `</a>`;
+  };
+  const dirLabel = (dir: string, nested = false) =>
+    `<div class="doc-map-dir-label${nested ? " doc-map-qr-subdir" : ""}">${nested ? connector : ""}<span class="doc-map-icon">&#128193;</span><span>${esc(dir)}/</span></div>`;
+  const dirGroup = (content: string) => `<div class="doc-map-dir-group">${content}</div>`;
+  const section = (layer: string, title: string, desc: string, tree: string, total: number) =>
+    `<div class="doc-map-section">
+      <div class="doc-map-section-header">
+        <span class="doc-map-layer-badge layer-${layer}">${title}</span>
+        <span class="doc-map-section-desc">${desc}</span>
+      </div>
+      <div class="doc-map-tree">${tree}</div>
+      <div class="doc-map-subtotal">
+        <span class="doc-map-subtotal-label">${title} subtotal</span>
+        <span class="doc-map-subtotal-value">${formatTokenCount(total)}</span>
+      </div>
+    </div>`;
 
   let html = `<div class="doc-map">`;
   html += `<h2 class="doc-map-title">Documentation Map</h2>`;
-  html += `<p class="doc-map-subtitle">${files.length} .org files in workspace &middot; ${formatTokenCount(grandTotal)} tokens</p>`;
+  html += `<p class="doc-map-subtitle">${files.length} .org files in workspace &middot; ${formatTokenCount(tokens(files))} tokens</p>`;
 
-  // Helper: render token count span for a file
-  const tokenSpan = (t: number) =>
-    `<span class="doc-map-tokens" title="${t.toLocaleString()} tokens">${formatTokenCount(t)}</span>`;
-
-  // Strategic layer
-  if (strategic.length > 0) {
-    html += `<div class="doc-map-section">`;
-    html += `<div class="doc-map-section-header">`;
-    html += `<span class="doc-map-layer-badge layer-strategic">Strategic</span>`;
-    html += `<span class="doc-map-section-desc">Root-level documentation</span>`;
-    html += `</div>`;
-    html += `<div class="doc-map-tree">`;
-    for (const f of strategic) {
-      const active = f.path === currentFile ? " doc-map-active" : "";
-      html += `<a class="doc-map-file doc-map-file-strategic${active}" data-path="${esc(f.path)}" title="${esc(f.path)}">`;
-      html += `<span class="doc-map-icon">&#128196;</span>`;
-      html += `<span class="doc-map-name">${esc(f.name)}</span>`;
-      if (f.dir) html += `<span class="doc-map-dir">${esc(f.dir)}/</span>`;
-      html += tokenSpan(f.tokens);
-      html += `</a>`;
-    }
-    html += `</div>`;
-    html += `<div class="doc-map-subtotal">`;
-    html += `<span class="doc-map-subtotal-label">Strategic subtotal</span>`;
-    html += `<span class="doc-map-subtotal-value">${formatTokenCount(strategicTotal)}</span>`;
-    html += `</div>`;
-    html += `</div>`;
-  }
-
-  // Quick reference layer
-  if (qrByDir.size > 0) {
-    html += `<div class="doc-map-section">`;
-    html += `<div class="doc-map-section-header">`;
-    html += `<span class="doc-map-layer-badge layer-quickref">Quick Reference</span>`;
-    html += `<span class="doc-map-section-desc">Module-level detail docs</span>`;
-    html += `</div>`;
-    html += `<div class="doc-map-tree">`;
-
-    for (const [dir, dirFiles] of qrByDir) {
-      html += `<div class="doc-map-dir-group">`;
-      html += `<div class="doc-map-dir-label">`;
-      html += `<span class="doc-map-icon">&#128193;</span>`;
-      html += `<span>${esc(dir)}/</span>`;
-      html += `</div>`;
-
-      for (const f of dirFiles) {
-        const active = f.path === currentFile ? " doc-map-active" : "";
-        html += `<a class="doc-map-file doc-map-file-quickref${active}" data-path="${esc(f.path)}" title="${esc(f.path)}">`;
-        html += `<span class="doc-map-connector"></span>`;
-        html += `<span class="doc-map-icon">&#128196;</span>`;
-        html += `<span class="doc-map-name">${esc(f.name)}</span>`;
-        html += tokenSpan(f.tokens);
-        html += `</a>`;
+  if (strategic.length > 0 || rootQuickrefs.length > 0) {
+    let tree = strategic.map((f) => fileLink(f, "strategic", 0, true)).join("");
+    if (rootQuickrefs.length > 0) {
+      tree += `<div class="doc-map-qr-divider">Quick References</div>`;
+      for (const [dir, entries] of groupBy(rootQuickrefs, (f) => f.dir)) {
+        tree += dirGroup(dirLabel(dir) + entries.map((f) => fileLink(f, "quickref", 1)).join(""));
       }
-      html += `</div>`;
     }
-    html += `</div>`;
-    html += `<div class="doc-map-subtotal">`;
-    html += `<span class="doc-map-subtotal-label">Quick Ref subtotal</span>`;
-    html += `<span class="doc-map-subtotal-value">${formatTokenCount(quickrefTotal)}</span>`;
-    html += `</div>`;
-    html += `</div>`;
+    html += section("strategic", "Strategic (1A)", "Root-level documentation", tree,
+      tokens(strategic) + tokens(rootQuickrefs));
   }
 
-  // Other files
+  if (subProject.length > 0) {
+    let tree = "";
+    for (const [dir, entries] of groupBy(subProject, (f) => f.dir)) {
+      let group = dirLabel(dir) + entries.map((f) => fileLink(f, "strategic-1b", 1)).join("");
+      const refs = projectQuickrefs.filter((f) => projectOf(f) === dir);
+      for (const [refDir, refEntries] of groupBy(refs, (f) => f.dir)) {
+        const label = refDir.startsWith(dir + "/") ? refDir.slice(dir.length + 1) : refDir;
+        group += dirLabel(label, true);
+        group += refEntries.map((f) => fileLink(f, "quickref", 2)).join("");
+      }
+      tree += dirGroup(group);
+    }
+    html += section("strategic-1b", "Strategic (1B)", "Sub-project documentation", tree,
+      tokens(subProject) + tokens(projectQuickrefs));
+  }
+
   if (other.length > 0) {
-    html += `<div class="doc-map-section">`;
-    html += `<div class="doc-map-section-header">`;
-    html += `<span class="doc-map-layer-badge layer-other">Other</span>`;
-    html += `<span class="doc-map-section-desc">Additional .org files</span>`;
-    html += `</div>`;
-    html += `<div class="doc-map-tree">`;
-
-    for (const [dir, dirFiles] of otherByDir) {
-      if (dir !== "(root)") {
-        html += `<div class="doc-map-dir-group">`;
-        html += `<div class="doc-map-dir-label">`;
-        html += `<span class="doc-map-icon">&#128193;</span>`;
-        html += `<span>${esc(dir)}/</span>`;
-        html += `</div>`;
-      }
-
-      for (const f of dirFiles) {
-        const active = f.path === currentFile ? " doc-map-active" : "";
-        const indent = dir !== "(root)" ? `<span class="doc-map-connector"></span>` : "";
-        html += `<a class="doc-map-file doc-map-file-other${active}" data-path="${esc(f.path)}" title="${esc(f.path)}">`;
-        html += indent;
-        html += `<span class="doc-map-icon">&#128196;</span>`;
-        html += `<span class="doc-map-name">${esc(f.name)}</span>`;
-        if (dir === "(root)" && f.dir) {
-          html += `<span class="doc-map-dir">${esc(f.dir)}/</span>`;
-        }
-        html += tokenSpan(f.tokens);
-        html += `</a>`;
-      }
-
-      if (dir !== "(root)") {
-        html += `</div>`;
-      }
+    let tree = "";
+    for (const [dir, entries] of groupBy(other, (f) => f.dir)) {
+      tree += dir
+        ? dirGroup(dirLabel(dir) + entries.map((f) => fileLink(f, "other", 1)).join(""))
+        : entries.map((f) => fileLink(f, "other", 0)).join("");
     }
-    html += `</div>`;
-    html += `<div class="doc-map-subtotal">`;
-    html += `<span class="doc-map-subtotal-label">Other subtotal</span>`;
-    html += `<span class="doc-map-subtotal-value">${formatTokenCount(otherTotal)}</span>`;
-    html += `</div>`;
-    html += `</div>`;
+    html += section("other", "Other", "Additional .org files", tree, tokens(other));
   }
 
   if (files.length === 0) {
     html += `<p class="doc-map-empty">No .org files found in the workspace.</p>`;
-  }
-
-  // Grand total
-  if (files.length > 0) {
+  } else {
     html += `<div class="doc-map-grand-total">`;
     html += `<span class="doc-map-grand-total-label">Total</span>`;
-    html += `<span class="doc-map-grand-total-value">${formatTokenCount(grandTotal)}</span>`;
+    html += `<span class="doc-map-grand-total-value">${formatTokenCount(tokens(files))}</span>`;
     html += `</div>`;
   }
-
   html += `</div>`;
+
   container.innerHTML = html;
 
-  // Attach click handlers to file links
   container.querySelectorAll<HTMLElement>(".doc-map-file").forEach((el) => {
     el.addEventListener("click", (e) => {
       e.preventDefault();
       const path = el.dataset.path;
-      if (path) {
-        vscode.postMessage({ command: "openFile", path });
-      }
+      if (path) vscode.postMessage({ command: "openFile", path });
     });
   });
 }

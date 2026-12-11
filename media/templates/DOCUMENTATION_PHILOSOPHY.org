@@ -1,19 +1,11 @@
-/**
- * Embedded documentation philosophy template.
- * This is the raw .org text that users can copy into their projects.
- * Stored as a string constant to avoid filesystem reads and packaging issues
- * (temp/ is excluded in .vscodeignore).
- */
+#+TITLE: Documentation Philosophy
+#+DATE: 2026-03-25
 
-export const TEMPLATE_ORG = `#+TITLE: Documentation Philosophy
-#+DATE: YYYY-MM-DD
-
-*Philosophy Version*: v2 (2026-02-24)
-- Adds "Document the Non-Obvious" and "Single Source of Truth" as core principles
-- Replaces line-number and function-signature documentation with constraints-first approach
-- Introduces canonical home assignments and sizing targets for quick references
-- Adds architectural decisions routing (cross-cutting vs. module-specific)
-- Expands sync workflow with git-assisted/code-only modes and sub-agent return format
+*Philosophy Version*: v3 (2026-03-25)
+- Introduces three-tier hierarchy: project-wide strategic (1A), service/app strategic (1B), quick references (2)
+- Adds Level 1B subsection for service/app-level ALL_CAPS.org and README.org files
+- Expands Documentation Sync Workflow to four phases (adds Phase 2 for Level 1B updates)
+- Canonical Home Assignments table notes Level 1B as valid canonical home for service-specific facts
 
 * Purpose
 
@@ -40,14 +32,15 @@ Documentation represents the *current state* of the system, not its history.
 
 ** 2. Layer Discipline
 
-Documentation follows a two-layer hierarchy.
+Documentation follows a three-tier hierarchy.
 
-| Layer | Files | Purpose | Audience |
-|-------|-------|---------|----------|
-| Strategic | =ALL_CAPS.org= at project root | High-level overview, navigation, decisions | Main agent, humans |
-| Quick Reference | =*/quick_reference.org= | Non-obvious patterns, constraints, component maps | Sub-agents, implementers |
+| Tier | Files | Purpose | Audience |
+|------|-------|---------|----------|
+| 1A — Project-Wide Strategic | =ALL_CAPS.org= at project root | Monorepo-level overview, navigation, cross-cutting decisions | Main agent, humans |
+| 1B — Service/App Strategic | =ALL_CAPS.org= or =README.org= at service/app directory level | Service- or app-scoped design, API contracts, deployment details | Main agent, service sub-agents |
+| 2 — Quick References | =*/quick_reference.org= per module | Non-obvious patterns, constraints, component maps for a module | Sub-agents, implementers |
 
-*Key rule*: Strategic docs should be LEAN. They state counts and link to quick_references for details — they don't duplicate them.
+*Key rule*: Strategic docs (both 1A and 1B) should be LEAN. They state counts and link to quick_references for details — they don't duplicate them.
 
 ** 3. AI-First Formatting
 
@@ -91,7 +84,7 @@ Each fact lives in exactly one file. Other files reference it, never duplicate i
 
 * File Structure
 
-** Root-Level .org Files (Strategic Layer)
+** Level 1A — Project-Wide Strategic Files
 
 *** Naming Convention
 
@@ -132,18 +125,18 @@ Do NOT create one when:
 
 Each fact type has one canonical home. Other files may reference it with a link or a summary count — never a full copy.
 
-| Fact | Canonical Home | Others Do |
-|------|---------------|-----------|
-| Full endpoint list with API mappings | API.org | Backend QR summarises by route module |
-| Component inventory | components/quick_reference.org | README.org states count only |
-| Route table with layout details | pages/quick_reference.org | ARCHITECTURE.org states count only |
-| Project structure tree | README.org | Not duplicated elsewhere |
-| Tech stack and versions | ARCHITECTURE.org | — |
-| Design tokens and colours | components/quick_reference.org | ARCHITECTURE.org links |
-| Deployment config and workflow | DEPLOYMENT.org | README.org links |
+| Fact | Canonical Home | Notes |
+|------|---------------|-------|
+| Full endpoint list with API mappings | API.org (1A) or service-level API.org (1B) | Level 1B canonical for service-specific endpoints |
+| Component inventory | components/quick_reference.org (2) | README.org states count only |
+| Route table with layout details | pages/quick_reference.org (2) | ARCHITECTURE.org states count only |
+| Project structure tree | README.org (1A) | Not duplicated elsewhere |
+| Tech stack and versions | ARCHITECTURE.org (1A) or service ARCHITECTURE.org (1B) | Level 1B for service-specific stack choices |
+| Design tokens and colours | components/quick_reference.org (2) | ARCHITECTURE.org links |
+| Deployment config and workflow | DEPLOYMENT.org (1A) or service-level README.org/DEPLOYMENT.org (1B) | Level 1B for service-specific deploy steps |
 | TypeScript interfaces | Code files (types/*.ts) | Not reproduced in QRs |
 
-Adapt this table to your project's file structure. The principle is: one home per fact, links everywhere else.
+Adapt this table to your project's file structure. The principle: one home per fact, links everywhere else. Level 1B files are valid canonical homes for facts scoped to a single service or app.
 
 *** Strategic File Guidelines
 
@@ -156,6 +149,36 @@ Adapt this table to your project's file structure. The principle is: one home pe
 
 *Key decisions table format*: Include Rationale and Constraints columns, not just Decision + Description.
 
+** Level 1B — Service/App Strategic Files
+
+Level 1B files are =ALL_CAPS.org= files (or =README.org=) that live inside a specific service or app directory rather than at the project root. They follow the same naming and formatting conventions as Level 1A but their scope is limited to one service or app.
+
+*Examples in this monorepo*:
+- =services/strideshift/README.org= — service overview, port, env vars, run instructions
+- =apps/strideshift/ARCHITECTURE.org= — frontend architecture for the strideshift app
+- =apps/strideshift/API.org= — canonical endpoint reference for the strideshift frontend
+- =services/shared/meeting-bank-core/README.org= — shared package overview and usage
+
+*** When to Create a Level 1B File
+
+Create a Level 1B file when:
+- The service/app has cross-cutting decisions that affect multiple modules within it
+- The content would make a quick_reference exceed the sizing target if placed there
+- Main agents or service sub-agents need the information before diving into module details
+
+Do NOT create one when:
+- The content is already covered by a Level 1A file
+- The topic only affects one module within the service (put it in that module's quick_reference)
+
+*** Level 1B vs Level 2
+
+| Question | Level 1B (service/app strategic) | Level 2 (quick_reference) |
+|----------|----------------------------------|--------------------------|
+| Scope | Whole service or app | One module within a service/app |
+| Audience | Main agent + service sub-agents | Module sub-agent, implementer |
+| Format | ALL_CAPS.org or README.org | quick_reference.org |
+| Typical content | Architecture, API contracts, deployment | Component maps, patterns, gotchas |
+
 ** Quick Reference Files (Detail Layer)
 
 *** Naming and Placement
@@ -166,20 +189,21 @@ Adapt this table to your project's file structure. The principle is: one home pe
 
 #+BEGIN_EXAMPLE
 project/
-\u251C\u2500\u2500 README.org                    \u2190 Strategic
-\u251C\u2500\u2500 ARCHITECTURE.org              \u2190 Strategic
-\u251C\u2500\u2500 auth/
-\u2502   \u2514\u2500\u2500 quick_reference.org       \u2190 Detail: auth module
-\u251C\u2500\u2500 api/
-\u2502   \u251C\u2500\u2500 routes/
-\u2502   \u2502   \u2514\u2500\u2500 quick_reference.org   \u2190 Detail: route handlers
-\u2502   \u2514\u2500\u2500 quick_reference.org       \u2190 Detail: API layer
-\u251C\u2500\u2500 models/
-\u2502   \u2514\u2500\u2500 quick_reference.org       \u2190 Detail: data models
-\u251C\u2500\u2500 services/
-\u2502   \u2514\u2500\u2500 quick_reference.org       \u2190 Detail: business logic
-\u2514\u2500\u2500 utils/
-    \u2514\u2500\u2500 quick_reference.org       \u2190 Detail: shared utilities
+├── README.org                    ← Level 1A Strategic
+├── ARCHITECTURE.org              ← Level 1A Strategic
+├── services/strideshift/
+│   ├── README.org                ← Level 1B Strategic
+│   ├── auth/
+│   │   └── quick_reference.org   ← Level 2: auth module
+│   └── services/
+│       └── quick_reference.org   ← Level 2: business logic
+└── apps/strideshift/
+    ├── ARCHITECTURE.org          ← Level 1B Strategic
+    ├── API.org                   ← Level 1B Strategic
+    ├── components/
+    │   └── quick_reference.org   ← Level 2: UI components
+    └── hooks/
+        └── quick_reference.org   ← Level 2: custom hooks
 #+END_EXAMPLE
 
 *** When to Create a Quick Reference
@@ -203,45 +227,44 @@ Skip it when:
 *Backend (Python/Node/Go)*:
 #+BEGIN_EXAMPLE
 project/
-\u251C\u2500\u2500 README.org
-\u251C\u2500\u2500 ARCHITECTURE.org
-\u251C\u2500\u2500 DATABASE.org
-\u251C\u2500\u2500 API.org
-\u251C\u2500\u2500 auth/quick_reference.org
-\u251C\u2500\u2500 models/quick_reference.org
-\u251C\u2500\u2500 services/quick_reference.org
-\u251C\u2500\u2500 workers/quick_reference.org
-\u2514\u2500\u2500 clients/quick_reference.org
+├── README.org
+├── ARCHITECTURE.org
+├── DATABASE.org
+├── API.org
+├── auth/quick_reference.org
+├── models/quick_reference.org
+├── services/quick_reference.org
+├── workers/quick_reference.org
+└── clients/quick_reference.org
 #+END_EXAMPLE
 
 *Frontend (React/Vue/Svelte)*:
 #+BEGIN_EXAMPLE
 project/
-\u251C\u2500\u2500 README.org
-\u251C\u2500\u2500 ARCHITECTURE.org
-\u251C\u2500\u2500 COMPONENTS.org
-\u251C\u2500\u2500 ROUTES.org
-\u251C\u2500\u2500 components/quick_reference.org
-\u251C\u2500\u2500 hooks/quick_reference.org
-\u251C\u2500\u2500 store/quick_reference.org
-\u2514\u2500\u2500 api/quick_reference.org
+├── README.org
+├── ARCHITECTURE.org
+├── COMPONENTS.org
+├── ROUTES.org
+├── components/quick_reference.org
+├── hooks/quick_reference.org
+├── store/quick_reference.org
+└── api/quick_reference.org
 #+END_EXAMPLE
 
 *Full-Stack / Monorepo*:
 #+BEGIN_EXAMPLE
 project/
-\u251C\u2500\u2500 README.org
-\u251C\u2500\u2500 ARCHITECTURE.org
-\u251C\u2500\u2500 DATABASE.org
-\u251C\u2500\u2500 API.org
-\u251C\u2500\u2500 backend/
-\u2502   \u251C\u2500\u2500 ARCHITECTURE.org
-\u2502   \u251C\u2500\u2500 auth/quick_reference.org
-\u2502   \u2514\u2500\u2500 services/quick_reference.org
-\u2514\u2500\u2500 frontend/
-    \u251C\u2500\u2500 ARCHITECTURE.org
-    \u251C\u2500\u2500 components/quick_reference.org
-    \u2514\u2500\u2500 store/quick_reference.org
+├── README.org                    ← 1A
+├── ARCHITECTURE.org              ← 1A
+├── backend/
+│   ├── ARCHITECTURE.org          ← 1B
+│   ├── API.org                   ← 1B
+│   ├── auth/quick_reference.org  ← 2
+│   └── services/quick_reference.org ← 2
+└── frontend/
+    ├── ARCHITECTURE.org          ← 1B
+    ├── components/quick_reference.org ← 2
+    └── store/quick_reference.org ← 2
 #+END_EXAMPLE
 
 ** Quick Reference Format
@@ -276,7 +299,7 @@ Document the "why" and "how", not the "what".
 |---------|---------|---------|
 
 ---
-/Last Updated/: YYYY-MM-DD
+/Last Updated/: 2026-02-27
 #+END_EXAMPLE
 
 *** What Belongs in a Quick Reference
@@ -324,38 +347,28 @@ Decisions that only affect one module live in its quick_reference under =* Const
 
 | If the decision... | Document in |
 |--------------------|-------------|
-| Affects 2+ modules or the overall architecture | ARCHITECTURE.org |
-| Involves a technology choice (framework, library, protocol) | ARCHITECTURE.org |
-| Only affects one module's internal implementation | That module's quick_reference.org |
-| Relates to an external API limitation | The module that calls that API |
+| Affects 2+ modules or the overall architecture | ARCHITECTURE.org (1A) |
+| Involves a technology choice (framework, library, protocol) | ARCHITECTURE.org (1A) |
+| Affects the whole service/app but not the broader monorepo | Service/app strategic file (1B) |
+| Only affects one module's internal implementation | That module's quick_reference.org (2) |
+| Relates to an external API limitation | The module that calls that API (2) |
 
 * Agent Roles
 
-** Main Coordinating Agent
+For sub-agent coordination mechanics (model selection, wave planning, return formats, anti-patterns), see =SUBAGENT_PLAYBOOK.org=.
 
-Orchestrates work and maintains high-level context.
+** Documentation Reading Order (Main Agent)
 
-*Responsibilities*:
-- Read strategic docs (README.org, ARCHITECTURE.org) for project understanding
-- Decompose user requests into sub-agent tasks
-- Deploy sub-agents with clear, scoped instructions
-- Synthesize sub-agent findings into coherent responses
-- Decide when documentation updates are needed
-
-*Documentation reading order*:
-1. README.org — navigation and quick start
-2. ARCHITECTURE.org — system design (if needed)
+1. README.org (1A) — navigation and quick start
+2. ARCHITECTURE.org (1A) — system design (if needed)
 3. DOCUMENTATION_PHILOSOPHY.org — before any doc maintenance
-4. Specific quick_references — only when diving into module details
+4. Service/app-level strategic files (1B) — when diving into a specific service or app
+5. Specific quick_references (2) — only when diving into module details
 
-** Sub-Agents
+** Sub-Agent Rules for Documentation
 
-Execute focused tasks.
-
-*Key rules*:
 - Do NOT update documentation unless explicitly instructed
-- Return compact summaries in chat — not verbose output
-- Read the relevant quick_reference.org before modifying code in a module
+- Read the relevant =quick_reference.org= before modifying code in a module
 - Follow patterns documented in quick_references (reuse existing utilities)
 
 *When instructed to update documentation*:
@@ -366,7 +379,7 @@ Execute focused tasks.
 
 * Documentation Sync Workflow
 
-Standard process for syncing documentation after code changes. Uses parallel sub-agents (one per quick_reference) and a main coordinating agent.
+Standard process for syncing documentation after code changes. Uses parallel sub-agents and a main coordinating agent across four phases.
 
 ** Prerequisites
 
@@ -377,7 +390,7 @@ Determine whether git history is trustworthy for this sync. Two modes:
 | Git-assisted | Recent commits accurately reflect changes | Sub-agents use =git diff= and =git log= to identify what changed, then validate against code |
 | Code-only | Git history is unreliable or unavailable | Sub-agents read code files directly and validate against the quick_reference |
 
-** Phase 1: Quick References (parallel sub-agents)
+** Phase 1: Quick References / Level 2 (parallel sub-agents)
 
 Deploy *one sub-agent per quick_reference.org file*, all in parallel. Each sub-agent:
 
@@ -406,14 +419,33 @@ ARCHITECTURAL NOTES: [Items the main agent should reflect in strategic files, or
 
 *Critical*: Each sub-agent edits ONLY its own quick_reference.org. No other files.
 
-** Phase 2: Root-Level Files (main agent)
+** Phase 2: Service/App Strategic Files / Level 1B (parallel sub-agents)
 
-After all sub-agents complete, the main agent reads their summaries and updates strategic files. Respect canonical homes — only update counts and links, not duplicate detail.
+After Phase 1 completes, deploy sub-agents (one per affected service or app) to update Level 1B files. Each sub-agent reads the Phase 1 summaries relevant to its service/app and updates the service/app-level strategic files.
+
+| File type | Update when sub-agents report... |
+|-----------|----------------------------------|
+| Service README.org | Structural changes, new modules, changed entry points |
+| Service/app ARCHITECTURE.org | New cross-cutting decisions within the service/app, structural changes |
+| App API.org | New/removed endpoints, changed endpoint behavior |
+
+*Rules*:
+- Read the current file before editing (never edit blind)
+- Keep changes minimal — Level 1B files stay lean
+- Only update counts and links for facts whose canonical home is a Level 2 quick_reference
+- Update "Last Updated" dates on any file touched
+- Each sub-agent edits ONLY the Level 1B files for its assigned service/app
+
+*Return the same compact summary format as Phase 1*, noting which Level 1B files were changed and any items that need to surface to Level 1A.
+
+** Phase 3: Project-Wide Strategic Files / Level 1A (main agent)
+
+After Phases 1 and 2 complete, the main agent reads all summaries and updates root-level strategic files. Respect canonical homes — only update counts and links, not duplicate detail.
 
 | File | Update when sub-agents report... |
 |------|----------------------------------|
 | ARCHITECTURE.org | New cross-cutting decisions, structural changes, tech stack changes |
-| API.org | New/removed endpoints, changed endpoint behavior |
+| API.org | New/removed endpoints, changed endpoint behavior (if 1A-level canonical) |
 | README.org | Structural changes, navigation updates (project tree is canonical here) |
 
 *Rules*:
@@ -421,7 +453,7 @@ After all sub-agents complete, the main agent reads their summaries and updates 
 - Keep changes minimal — strategic docs stay lean
 - Update "Last Updated" dates on any file touched
 
-** Phase 3: Commit
+** Phase 4: Commit
 
 Stage and commit all .org changes in a single batch:
 
@@ -445,6 +477,7 @@ git commit -m "Sync .org documentation with current code"
 | Exhaustive inventories | Every useState, every function listed | Keep only non-obvious items |
 | Line numbers in tables | file.ext:123 | Use file name only — agents grep |
 | Over-documentation | Props, state variables, function signatures | Only document if non-obvious |
+| Wrong tier placement | Service-specific deploy steps in root DEPLOYMENT.org | Move to Level 1B service README.org |
 
 * Quick Checklist
 
@@ -455,12 +488,12 @@ Before committing documentation changes:
 - [ ] Present-tense language throughout
 - [ ] Only non-obvious content documented (no transcribed code)
 - [ ] Each fact lives in its canonical home only
-- [ ] Strategic docs are lean (details in quick_refs, counts not inventories)
+- [ ] Level 1A strategic docs are lean (details in Level 1B or quick_refs)
+- [ ] Level 1B files exist for services/apps with multi-module scope decisions
 - [ ] Quick references include Constraints & Gotchas section
 - [ ] Quick references within sizing targets
 - [ ] Tables used instead of prose where possible
 - [ ] "Last Updated" date is current
 
 ---
-/Last Updated/: YYYY-MM-DD
-`;
+/Last Updated/: 2026-03-25

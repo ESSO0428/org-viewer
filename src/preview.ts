@@ -2,7 +2,6 @@ import * as vscode from "vscode";
 import { parseToHtml } from "./parsers";
 import { countTokens } from "./tokenCount";
 import { getNonce, getUri } from "./util";
-import { TEMPLATE_ORG } from "./templateContent";
 
 /** Describes a doc file (.org or .md) found in the workspace. */
 interface DocFileEntry {
@@ -10,8 +9,8 @@ interface DocFileEntry {
   name: string;
   /** Relative path from workspace root (e.g. "workers/quick_reference.org") */
   path: string;
-  /** Classification: "strategic" (root-level), "quickref", or "other" */
-  layer: "strategic" | "quickref" | "other";
+  /** Classification: "strategic" (root-level), "strategic-1b" (sub-project), "quickref", or "other" */
+  layer: "strategic" | "strategic-1b" | "quickref" | "other";
   /** Parent directory name (e.g. "workers") or "" for root */
   dir: string;
   /** Token count (cl100k estimate) */
@@ -25,6 +24,7 @@ interface DocFileEntry {
  */
 export class PreviewManager {
   private readonly panels = new Map<string, vscode.WebviewPanel>();
+  private readonly initialized = new Set<vscode.WebviewPanel>();
   private readonly extensionUri: vscode.Uri;
   private followPanel: vscode.WebviewPanel | null = null;
   private followKey: string | null = null;
@@ -82,6 +82,7 @@ export class PreviewManager {
 
     panel.onDidDispose(() => {
       this.panels.delete(key);
+      this.initialized.delete(panel);
       if (this.followPanel === panel) {
         this.followPanel = null;
         this.followKey = null;
@@ -111,6 +112,8 @@ export class PreviewManager {
     this.panels.set(key, this.followPanel);
     this.followKey = key;
 
+    // Force full HTML reload when switching files (different document)
+    this.initialized.delete(this.followPanel);
     await this.update(this.followPanel, document);
   }
 
@@ -121,13 +124,19 @@ export class PreviewManager {
       } else if (message.command === "scanDocFiles") {
         const files = await this.discoverDocFiles();
         panel.webview.postMessage({ command: "docFileMap", files });
-      } else if (message.command === "getTemplate") {
-        const html = await parseToHtml(TEMPLATE_ORG, "org");
-        panel.webview.postMessage({
-          command: "templateData",
-          html,
-          raw: TEMPLATE_ORG,
-        });
+      } else if (message.command === "getTemplateList") {
+        const templates = await this.discoverTemplates();
+        panel.webview.postMessage({ command: "templateList", templates });
+      } else if (message.command === "getTemplate" && message.id) {
+        const result = await this.loadTemplate(message.id as string);
+        if (result) {
+          panel.webview.postMessage({
+            command: "templateData",
+            id: message.id,
+            html: result.html,
+            raw: result.raw,
+          });
+        }
       } else if (message.command === "openExternal" && message.url) {
         await vscode.env.openExternal(vscode.Uri.parse(message.url));
       } else if (message.command === "copyToClipboard") {
@@ -187,11 +196,8 @@ export class PreviewManager {
 
         if (name === "quick_reference.org") {
           layer = "quickref";
-        } else if (
-          parts.length === 1 ||
-          (parts.length === 2 && /^[A-Z][A-Z_]*\.org$/.test(name))
-        ) {
-          layer = "strategic";
+        } else if (/^[A-Z][A-Z_]*\.org$/.test(name)) {
+          layer = parts.length <= 2 ? "strategic" : "strategic-1b";
         }
 
         let tokens = 0;
@@ -208,13 +214,48 @@ export class PreviewManager {
 
     // Sort: strategic first, then quickrefs by dir, then other
     entries.sort((a, b) => {
-      const layerOrder = { strategic: 0, quickref: 1, other: 2 };
+      const layerOrder = { strategic: 0, "strategic-1b": 1, quickref: 2, other: 3 };
       const ld = layerOrder[a.layer] - layerOrder[b.layer];
       if (ld !== 0) return ld;
       return a.path.localeCompare(b.path);
     });
 
     return entries;
+  }
+
+  private async discoverTemplates(): Promise<{ id: string; title: string }[]> {
+    const templatesDir = vscode.Uri.joinPath(this.extensionUri, "media", "templates");
+    const decoder = new TextDecoder("utf-8");
+    try {
+      const entries = await vscode.workspace.fs.readDirectory(templatesDir);
+      const templates: { id: string; title: string }[] = [];
+      for (const [name, type] of entries) {
+        if (type === vscode.FileType.File && name.endsWith(".org")) {
+          const uri = vscode.Uri.joinPath(templatesDir, name);
+          const raw = decoder.decode(await vscode.workspace.fs.readFile(uri));
+          // Extract #+TITLE from the org file
+          const titleMatch = raw.match(/^#\+TITLE:\s*(.+)$/m);
+          const title = titleMatch ? titleMatch[1].trim() : name.replace(/\.org$/, "");
+          templates.push({ id: name, title });
+        }
+      }
+      templates.sort((a, b) => a.title.localeCompare(b.title));
+      return templates;
+    } catch {
+      return [];
+    }
+  }
+
+  private async loadTemplate(id: string): Promise<{ html: string; raw: string } | null> {
+    const uri = vscode.Uri.joinPath(this.extensionUri, "media", "templates", id);
+    const decoder = new TextDecoder("utf-8");
+    try {
+      const raw = decoder.decode(await vscode.workspace.fs.readFile(uri));
+      const html = await parseToHtml(raw, "org");
+      return { html, raw };
+    } catch {
+      return null;
+    }
   }
 
   private async update(
@@ -228,9 +269,24 @@ export class PreviewManager {
     const docUri = document.uri.toString();
     const currentFile = vscode.workspace.asRelativePath(document.uri, false);
     panel.title = `Preview: ${fileName(document)}`;
-    panel.webview.html = buildWebviewHtml(
-      panel.webview, this.extensionUri, html, tokens, docUri, currentFile
-    );
+
+    if (!this.initialized.has(panel)) {
+      // First render: set full HTML (creates the page shell)
+      this.initialized.add(panel);
+      panel.webview.html = buildWebviewHtml(
+        panel.webview, this.extensionUri, html, tokens, docUri, currentFile
+      );
+    } else {
+      // Subsequent renders: send just the new content via messaging
+      // so the webview can swap it in without a full page reload
+      panel.webview.postMessage({
+        command: "contentUpdate",
+        html,
+        tokens,
+        docUri,
+        currentFile,
+      });
+    }
   }
 }
 
@@ -244,6 +300,7 @@ function buildWebviewHtml(
 ): string {
   const cssUri = getUri(webview, extensionUri, ["media", "preview.css"]);
   const jsUri = getUri(webview, extensionUri, ["media", "preview.js"]);
+  const mermaidUri = getUri(webview, extensionUri, ["media", "mermaid.min.js"]);
   const nonce = getNonce();
 
   return /* html */ `<!DOCTYPE html>
@@ -253,7 +310,7 @@ function buildWebviewHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'none'; img-src ${webview.cspSource}; style-src ${webview.cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}';"
+    content="default-src 'none'; img-src ${webview.cspSource}; style-src ${webview.cspSource} 'nonce-${nonce}' 'unsafe-inline'; script-src 'nonce-${nonce}';"
   />
   <link rel="stylesheet" href="${cssUri}" />
   <title>Doc Preview</title>
@@ -265,6 +322,7 @@ function buildWebviewHtml(
     data-current-file="${escapeAttr(currentFile)}">
     ${bodyHtml}
   </article>
+  <script nonce="${nonce}" src="${mermaidUri}"></script>
   <script nonce="${nonce}" src="${jsUri}"></script>
 </body>
 </html>`;

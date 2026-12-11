@@ -1,4 +1,6 @@
 const esbuild = require("esbuild");
+const fs = require("fs");
+const path = require("path");
 
 const isWatch = process.argv.includes("--watch");
 
@@ -45,7 +47,16 @@ const testOptions = {
   sourcemap: true,
 };
 
+/** Copy browser assets that are loaded as they are from node_modules to media/. */
+function copyAssets() {
+  fs.copyFileSync(
+    path.join(__dirname, "node_modules/mermaid/dist/mermaid.min.js"),
+    path.join(__dirname, "media/mermaid.min.js")
+  );
+}
+
 async function main() {
+  copyAssets();
   if (isWatch) {
     const extCtx = await esbuild.context(extensionOptions);
     const webCtx = await esbuild.context(webviewOptions);
