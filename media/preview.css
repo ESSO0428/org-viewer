@@ -830,6 +830,9 @@ a.file-ref-org:hover {
   transition: color 0.15s, background-color 0.15s, border-color 0.15s;
 }
 
+.view-swap-btn {
+  padding: 4px 10px;
+}
 .view-toggle-btn:hover {
   color: var(--vscode-editor-foreground);
   background-color: rgba(255, 255, 255, 0.05);

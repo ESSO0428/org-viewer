@@ -151,6 +151,8 @@ export class PreviewManager {
         await this.openReferencedFile(message.path);
       } else if (message.command === "openLink" && message.href) {
         await this.openLink(panel, message.href);
+      } else if (message.command === "swapWithEditor") {
+        await this.swapWithEditor(panel);
       } else if (message.command === "scanDocFiles") {
         const files = await this.discoverDocFiles();
         panel.webview.postMessage({ command: "docFileMap", files });
@@ -233,6 +235,41 @@ export class PreviewManager {
       selection: line ? new vscode.Range(position, position) : undefined,
     });
     if (canPreview) await this.showIn(panel, document);
+  }
+
+  /** Exchange the positions of a preview and its document's editor. */
+  private async swapWithEditor(panel: vscode.WebviewPanel): Promise<void> {
+    const key = this.panels.get(panel);
+    const panelColumn = panel.viewColumn;
+
+    const tabs = vscode.window.tabGroups.all
+      .filter((group) => group.viewColumn !== panelColumn)
+      .flatMap((group) => group.tabs)
+      .filter(({ input }) => input instanceof vscode.TabInputText && input.uri.toString() === key);
+    const tab = tabs.find(({ isActive }) => isActive) ?? tabs[0];
+    if (!key || !panelColumn || !tab) {
+      vscode.window.showInformationMessage("Open the file beside its preview to swap them.");
+      return;
+    }
+
+    const tabColumn = tab.group.viewColumn;
+    const oldEditor = editorsFor(key).find(({ viewColumn }) => viewColumn === tabColumn);
+    const line = oldEditor && getEditorLine(oldEditor);
+
+    // Add both to their new groups before removing the old editor, because
+    // groups that become empty are closed
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(key));
+    const newEditor = await vscode.window.showTextDocument(document, {
+      viewColumn: panelColumn,
+      preserveFocus: true,
+      preview: false, // Could replace the panel if it is in a preview tab
+      selection: oldEditor?.selection,
+    });
+    if (line !== undefined) scrollEditorToLine(newEditor, line);
+    panel.reveal(tabColumn);
+    await vscode.window.tabGroups.close(tab);
+    // Moving a panel puts it in a preview tab, which the next opened file replaces
+    if (panel.active) await vscode.commands.executeCommand("workbench.action.keepEditor");
   }
 
   private scrollToFragment(panel: vscode.WebviewPanel, fragment: string): void {

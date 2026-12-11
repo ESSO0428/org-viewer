@@ -463,6 +463,14 @@ function buildViewToggle(): void {
   bar.appendChild(templateBtn);
   bar.appendChild(feedbackBtn);
 
+  const swapBtn = document.createElement("button");
+  swapBtn.className = "view-toggle-btn view-swap-btn";
+  swapBtn.textContent = "⇄"; // ⇄
+  swapBtn.title = "Swap sides with the editor";
+  swapBtn.setAttribute("aria-label", swapBtn.title);
+  swapBtn.addEventListener("click", () => vscode.postMessage({ command: "swapWithEditor" }));
+  bar.appendChild(swapBtn);
+
   // Insert before the article
   article.parentElement?.insertBefore(bar, article);
 
