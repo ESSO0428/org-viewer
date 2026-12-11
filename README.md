@@ -49,6 +49,7 @@ The full template in the extension covers file naming conventions, when to creat
 - **Documentation Philosophy Template** — Built-in template you can copy into any project
 - **Org-mode rendering** — Headings, lists, tables, links, images, code blocks, math, metadata, planning lines, property drawers, CLOCK entries, TODO/DONE badges, priority cookies, tags
 - **Markdown rendering** — Full GFM support including tables, task lists, strikethrough, and fenced code blocks
+- **Scroll sync** — The preview and the editor scroll together, skipping collapsed sections (turn off with `"docViewer.scrollSync": false`)
 - **Theme-aware** — Respects your VS Code theme (light, dark, high-contrast)
 
 ## Keybindings

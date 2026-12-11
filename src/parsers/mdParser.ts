@@ -6,6 +6,7 @@ import remarkRehype from "remark-rehype";
 import rehypeRaw from "rehype-raw";
 import rehypeSlug from "rehype-slug";
 import rehypeStringify from "rehype-stringify";
+import { sourceLines } from "./sourceLines";
 
 /**
  * Remark plugin that converts parsed YAML frontmatter nodes into
@@ -28,6 +29,7 @@ const processor = unified()
   .use(remarkFrontmatter, ["yaml"])
   .use(remarkRenderFrontmatter)
   .use(remarkGfm)
+  .use(sourceLines)
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
   .use(rehypeSlug)

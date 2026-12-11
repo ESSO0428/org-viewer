@@ -31,6 +31,7 @@ const webviewOptions = {
 const testOptions = {
   entryPoints: [
     "test/suite/orgParser.test.ts",
+    "test/suite/scrollMath.test.ts",
     "test/suite/extension.test.ts",
     "test/suite/index.ts",
     "test/runTest.ts",

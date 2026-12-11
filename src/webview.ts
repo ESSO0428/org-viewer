@@ -12,9 +12,12 @@
  * 7. Doc Map toggle — workspace .org file tree view
  * 8. Heading flash animation on TOC/anchor navigation
  * 9. Template tab — documentation philosophy with copy-to-clipboard
+ * 10. Scroll sync with the editor
  */
 
 import hljs from "highlight.js/lib/common";
+import { lineToY, referenceOffset, scrollToReference, yToLine } from "./scrollMath";
+import type { LineAnchor } from "./scrollMath";
 
 // VS Code webview API for messaging back to the extension host
 declare function acquireVsCodeApi(): {
@@ -39,6 +42,7 @@ document.addEventListener("DOMContentLoaded", () => {
   setupMessageListener();
   setupAnchorLinks();
   restoreTocState();
+  setupScrollSync();
 });
 
 // ─── 1. Code Syntax Highlighting ─────────────────────────────────
@@ -527,7 +531,9 @@ interface DocFileEntry {
 function setupMessageListener(): void {
   window.addEventListener("message", (event) => {
     const message = event.data;
-    if (message.command === "docFileMap") {
+    if (message.command === "scrollToLine") {
+      scrollToLine(message.docUri as string, message.line as number);
+    } else if (message.command === "docFileMap") {
       renderDocMap(message.files as DocFileEntry[]);
     } else if (message.command === "templateData") {
       templateRawOrg = message.raw as string;
@@ -769,6 +775,7 @@ let pinnedHeading: HTMLElement | null = null;
 function scrollToHeading(heading: HTMLElement): void {
   expandSections(heading);
   pinnedHeading = heading;
+  previewIsScrolling = true;
 
   // Measure the section, not the heading: a sticky heading reports where it is
   // stuck, which may be far from where its section starts.
@@ -823,26 +830,9 @@ function setupScrollSpy(): void {
   updateActiveTocItem();
 }
 
-/**
- * The viewport height a section has to scroll past to become the active one.
- * This is the middle, where navigation puts headings, but it slides to the top
- * and bottom edges at the ends of the document, where headings can't get there.
- */
-function activationLine(): number {
-  const middle = window.innerHeight / 2;
-  const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-  if (maxScroll <= 0) return 0;
-
-  const slide = Math.min(middle, maxScroll / 2);
-  const fromTop = window.scrollY;
-  const fromBottom = maxScroll - window.scrollY;
-  if (fromTop < slide) return middle * (fromTop / slide);
-  if (fromBottom < slide) return 2 * middle - middle * (fromBottom / slide);
-  return middle;
-}
-
 function findActiveHeading(): HTMLElement | null {
-  const line = activationLine();
+  // Where navigation puts headings
+  const line = referenceOffset(window.scrollY, viewportHeight(), maxScroll());
   let current: HTMLElement | null = null;
 
   for (const heading of document.querySelectorAll<HTMLElement>(".section-heading")) {
@@ -912,6 +902,7 @@ function setupAnchorLinks(): void {
     }
 
     expandSections(target);
+    previewIsScrolling = true;
     target.scrollIntoView({ behavior: "smooth", block: "center" });
     const parentHeading = target.closest(".doc-section")?.querySelector<HTMLElement>(":scope > .section-heading");
     flashHeading(parentHeading || (target as HTMLElement));
@@ -934,4 +925,94 @@ function restoreTocState(): void {
     collapseBtn.textContent = "\u00BB"; // »
     collapseBtn.title = "Expand sidebar";
   }
+}
+
+// ─── 12. Scroll Sync ────────────────────────────────────────────
+
+// Whether the preview was scrolled by the user rather than by the editor or by
+// its content changing. Only then may it scroll the editor.
+let previewIsScrolling = false;
+
+function setupScrollSync(): void {
+  for (const type of ["wheel", "touchmove", "keydown", "pointerdown"]) {
+    window.addEventListener(type, () => { previewIsScrolling = true; }, { passive: true });
+  }
+
+  let ticking = false;
+  window.addEventListener("scroll", () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      if (previewIsScrolling) reportScroll();
+    });
+  });
+
+  vscode.postMessage({ command: "ready", docUri: previewArticle()?.dataset.docUri });
+}
+
+/** Tell the editor which line the preview is at. */
+function reportScroll(): void {
+  const article = previewArticle();
+  if (!article) return;
+
+  const y = window.scrollY + referenceOffset(window.scrollY, viewportHeight(), maxScroll());
+  vscode.postMessage({
+    command: "previewScrolled",
+    docUri: article.dataset.docUri,
+    line: yToLine(lineAnchors(article), y),
+  });
+}
+
+/** Scroll the preview to a source line, following the editor. */
+function scrollToLine(docUri: string, line: number): void {
+  const article = previewArticle();
+  if (!article || article.dataset.docUri !== docUri) return;
+
+  previewIsScrolling = false;
+  pinnedHeading = null;
+  const y = lineToY(lineAnchors(article), line);
+  window.scrollTo({ top: scrollToReference(y, viewportHeight(), maxScroll()) });
+}
+
+/** The previewed document, unless another tab (like the Doc Map) is shown. */
+function previewArticle(): HTMLElement | null {
+  const article = document.querySelector<HTMLElement>(".doc-preview");
+  return article && article.style.display !== "none" ? article : null;
+}
+
+/** Positions of the source lines whose elements are visible, in order. */
+function lineAnchors(article: HTMLElement): LineAnchor[] {
+  const anchors: LineAnchor[] = [];
+
+  for (const el of article.querySelectorAll<HTMLElement>("[data-line]")) {
+    if (el.getClientRects().length === 0) continue; // In a collapsed section
+
+    const section = el.matches(".section-heading") ? el.closest(".doc-section") : null;
+    const line = Number(el.dataset.line);
+    // Headings are sticky, but their section isn't
+    const y = (section ?? el).getBoundingClientRect().top + window.scrollY;
+    const collapsed = section?.classList.contains("is-collapsed") ?? false;
+
+    const last = anchors[anchors.length - 1];
+    if (!last) anchors.push({ line: 0, y: 0, collapsed });
+    else if (line > last.line && y > last.y) anchors.push({ line, y, collapsed });
+  }
+
+  if (anchors.length === 0) anchors.push({ line: 0, y: 0, collapsed: false });
+  const lineCount = Number(article.dataset.lineCount);
+  const end = document.documentElement.scrollHeight;
+  if (lineCount > anchors[anchors.length - 1].line) {
+    anchors.push({ line: lineCount, y: end, collapsed: false });
+  }
+  return anchors;
+}
+
+/** Unlike window.innerHeight, this excludes the horizontal scrollbar. */
+function viewportHeight(): number {
+  return document.documentElement.clientHeight;
+}
+
+function maxScroll(): number {
+  return document.documentElement.scrollHeight - viewportHeight();
 }
