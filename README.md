@@ -48,7 +48,7 @@ The full template in the extension covers file naming conventions, when to creat
 - **Doc Map** — Workspace-wide view of all `.org` files, organized by layer (Strategic / Quick Reference / Other)
 - **Documentation Philosophy Template** — Built-in template you can copy into any project
 - **Org-mode rendering** — Headings, lists, tables, links, images, code blocks, math, metadata, planning lines, property drawers, CLOCK entries, TODO/DONE badges, priority cookies, tags
-- **Markdown rendering** — Full GFM support including tables, task lists, strikethrough, and fenced code blocks
+- **Markdown rendering** — Full GFM support including tables, task lists, strikethrough, and fenced code blocks, plus `$inline$` and `$$display$$` math via KaTeX
 - **Theme-aware** — Respects your VS Code theme (light, dark, high-contrast)
 
 ## Keybindings

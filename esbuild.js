@@ -1,4 +1,6 @@
 const esbuild = require("esbuild");
+const fs = require("fs");
+const path = require("path");
 
 const isWatch = process.argv.includes("--watch");
 
@@ -31,6 +33,7 @@ const webviewOptions = {
 const testOptions = {
   entryPoints: [
     "test/suite/orgParser.test.ts",
+    "test/suite/mdParser.test.ts",
     "test/suite/extension.test.ts",
     "test/suite/index.ts",
     "test/runTest.ts",
@@ -45,7 +48,23 @@ const testOptions = {
   sourcemap: true,
 };
 
+/** Copy KaTeX's stylesheet and fonts to media/, where the webview can load them. */
+function copyKatexAssets() {
+  const src = path.join(__dirname, "node_modules/katex");
+  const dest = path.join(__dirname, "media/katex");
+  fs.mkdirSync(path.join(dest, "fonts"), { recursive: true });
+  fs.copyFileSync(path.join(src, "LICENSE"), path.join(dest, "LICENSE"));
+  fs.copyFileSync(path.join(src, "dist/katex.min.css"), path.join(dest, "katex.min.css"));
+  // VS Code's Chromium only needs the woff2 variants.
+  for (const font of fs.readdirSync(path.join(src, "dist/fonts"))) {
+    if (font.endsWith(".woff2")) {
+      fs.copyFileSync(path.join(src, "dist/fonts", font), path.join(dest, "fonts", font));
+    }
+  }
+}
+
 async function main() {
+  copyKatexAssets();
   if (isWatch) {
     const extCtx = await esbuild.context(extensionOptions);
     const webCtx = await esbuild.context(webviewOptions);

@@ -473,6 +473,16 @@ img {
   overflow-x: auto;
 }
 
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* KaTeX colors invalid LaTeX with an inline style, which the CSP blocks. */
+.katex-error {
+  color: var(--vscode-errorForeground, #f48771);
+}
+
 /* ═══════════════════════════════════════
    Center block
    ═══════════════════════════════════════ */

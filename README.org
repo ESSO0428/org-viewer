@@ -14,8 +14,9 @@ VS Code extension for live-previewing .org (Emacs Org-mode) and .md (Markdown) f
 | src/parsers/index.ts | Parser dispatch: routes languageId to the correct parser |
 | src/parsers/orgParser.ts | Org pipeline: uniorg-parse → orgMetadata → uniorg-rehype → rehype-raw → rehype-slug → rehype-stringify |
 | src/parsers/orgMetadata.ts | Custom uniorg plugin for metadata, checkboxes, display math, drawers, CLOCK |
-| src/parsers/mdParser.ts | Markdown pipeline: remark-parse → remark-gfm → remark-rehype → rehype-raw → rehype-slug → rehype-stringify |
-| src/webview.ts | Browser-side: highlight.js, collapsible sections, TOC, sticky headings, file ref detection, anchor links, doc map, template view |
+| src/parsers/mdParser.ts | Markdown pipeline: remark-parse → remark-gfm → remarkMath → remark-rehype → rehype-raw → rehype-slug → rehype-stringify |
+| src/parsers/remarkMath.ts | Custom remark plugin for $inline$ and $$display$$ math |
+| src/webview.ts | Browser-side: KaTeX, highlight.js, collapsible sections, TOC, sticky headings, file ref detection, anchor links, doc map, template view |
 | src/templateContent.ts | Embedded documentation philosophy template (.org text constant) |
 | src/tokenCount.ts | Token counting via gpt-tokenizer (cl100k_base encoding) |
 | src/util.ts | getNonce(), getUri() helpers |
@@ -56,6 +57,7 @@ raw text → dispatch ┤                                                      �
 .md text
   → remark-parse           (markdown text → mdast)
   → remark-gfm             (GitHub-Flavored Markdown: tables, task lists, strikethrough)
+  → remarkMath             (custom plugin: $...$ and $$...$$ → <code class="language-math">)
   → remark-rehype          (mdast → hast/HTML AST)
   → rehype-raw             (processes raw HTML in markdown)
   → rehype-slug             (adds id= attributes to headings for anchor navigation)
@@ -68,6 +70,7 @@ Shared by both formats. Operates on the final HTML output.
 
 #+BEGIN_EXAMPLE
 HTML in webview
+  → renderMath()           (KaTeX: replaces <code class="language-math"> with rendered math)
   → highlight.js           (syntax highlighting for code blocks)
   → buildSections()        (restructures flat HTML into nested collapsible sections)
   → setStickyOffsets()      (calculates stacked top offsets for sticky headings)
@@ -106,7 +109,7 @@ Runs at the uniorg AST level (before conversion to HTML). Handles features that 
 | File navigation | Handles webview messages to open .org/.md references in editor |
 | Doc Map discovery | Scans workspace for .org files, classifies by layer, counts tokens per file, sends to webview |
 | Image rewriting | rewriteImageSrcs() rewrites relative img src paths to webview-safe URIs |
-| CSP | Nonces for styles and scripts; img-src whitelist for webview resources |
+| CSP | Nonces for styles and scripts; img-src and font-src whitelists for webview resources |
 
 ** Template Tab (preview.ts + webview.ts + templateContent.ts)
 

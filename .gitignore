@@ -8,3 +8,4 @@ temp/
 
 # Build artifacts (rebuilt by esbuild)
 media/preview.js
+media/katex/
