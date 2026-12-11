@@ -22,6 +22,7 @@ import katex from "katex";
 import { lineToY, referenceOffset, scrollToReference, yToLine } from "./scrollMath";
 import type { LineAnchor } from "./scrollMath";
 import { renderMermaidDiagrams } from "./webview/mermaid";
+import { createFoldControls, setCollapsed, updateFoldControls } from "./webview/folding";
 
 // VS Code webview API for messaging back to the extension host
 declare function acquireVsCodeApi(): {
@@ -128,15 +129,8 @@ function buildSections(): void {
         // Clicks on the empty space next to the title don't count
         if (target === child) return;
 
-        const body = section.querySelector(
-          ":scope > .section-body"
-        ) as HTMLElement | null;
-        if (body) {
-          const collapsed = body.classList.toggle("collapsed");
-          toggle.textContent = collapsed ? "\u25B6" : "\u25BC";
-          section.classList.toggle("is-collapsed", collapsed);
-          markCollapsedInToc();
-        }
+        setCollapsed(section, !section.classList.contains("is-collapsed"));
+        markCollapsedInToc();
       });
 
       section.appendChild(child);
@@ -330,6 +324,7 @@ function buildToc(): void {
   header.appendChild(collapseBtn);
 
   nav.appendChild(header);
+  nav.appendChild(createFoldControls(foldKeepingPosition));
 
   const list = document.createElement("div");
   list.className = "toc-items";
@@ -365,6 +360,7 @@ function buildToc(): void {
 
   document.body.insertBefore(nav, document.body.firstChild);
   document.body.classList.add("has-toc");
+  markCollapsedInToc();
 }
 
 function fillToc(list: HTMLElement): void {
@@ -407,6 +403,44 @@ function markCollapsedInToc(): void {
     item.classList.toggle("toc-item-collapsed", collapsed);
     item.classList.toggle("toc-item-hidden", hidden);
   });
+  updateFoldControls();
+}
+
+/**
+ * Collapse or expand sections, keeping the heading being read where it is.
+ * If it gets hidden, the heading of the collapsed section around it is kept.
+ */
+function foldKeepingPosition(change: () => void): void {
+  const reading = findActiveHeading();
+  const before = new Map<Element, { heading: number; section: number }>();
+  for (let el = reading?.closest(".doc-section"); el; el = el.parentElement?.closest(".doc-section")) {
+    const heading = el.querySelector(":scope > .section-heading")!;
+    before.set(el, {
+      heading: Math.max(0, heading.getBoundingClientRect().top),
+      section: el.getBoundingClientRect().top,
+    });
+  }
+
+  change();
+
+  // The outermost collapsed section around the heading, which is the visible
+  // one, or else its own section
+  let anchor: Element | undefined;
+  for (const el of before.keys()) {
+    if (!anchor || el.classList.contains("is-collapsed")) anchor = el;
+  }
+  if (anchor) {
+    const old = before.get(anchor)!;
+    // A collapsed section keeps its heading in place, an open one its content
+    const moved = anchor.classList.contains("is-collapsed")
+      ? anchor.querySelector(":scope > .section-heading")!.getBoundingClientRect().top - old.heading
+      : anchor.getBoundingClientRect().top - old.section;
+    window.scrollBy({ top: moved });
+  }
+
+  pinnedHeading = null;
+  markCollapsedInToc();
+  updateActiveTocItem();
 }
 
 /** Update the TOC after the document has changed. */
@@ -685,10 +719,7 @@ async function updateContent(update: ContentUpdate): Promise<void> {
   article.querySelectorAll<HTMLElement>(".section-heading").forEach((heading) => {
     if (!collapsed.has(headingText(heading))) return;
     const section = heading.closest(".doc-section");
-    section?.classList.add("is-collapsed");
-    section?.querySelector(":scope > .section-body")?.classList.add("collapsed");
-    const toggle = heading.querySelector(".section-toggle");
-    if (toggle) toggle.textContent = "\u25B6";
+    if (section) setCollapsed(section, true);
   });
 
   updateToc();
@@ -928,13 +959,7 @@ function scrollToHeading(heading: HTMLElement): void {
 function expandSections(el: Element | null): void {
   let section = el?.closest(".doc-section") ?? null;
   while (section) {
-    const body = section.querySelector(":scope > .section-body");
-    if (body?.classList.contains("collapsed")) {
-      body.classList.remove("collapsed");
-      section.classList.remove("is-collapsed");
-      const toggle = section.querySelector(":scope > .section-heading .section-toggle");
-      if (toggle) toggle.textContent = "\u25BC";
-    }
+    setCollapsed(section, false);
     section = section.parentElement?.closest(".doc-section") ?? null;
   }
   markCollapsedInToc();
@@ -1001,8 +1026,10 @@ function updateActiveTocItem(): void {
       if (tocNav) {
         const navRect = tocNav.getBoundingClientRect();
         const itemRect = tocItem.getBoundingClientRect();
+        // The fold controls stick to the top of the TOC
+        const top = tocNav.querySelector(".toc-fold-controls")?.getBoundingClientRect().bottom ?? navRect.top;
         // If the active item is outside the visible area of the TOC, scroll it into view
-        if (itemRect.top < navRect.top || itemRect.bottom > navRect.bottom) {
+        if (itemRect.top < top || itemRect.bottom > navRect.bottom) {
           tocNav.scrollTop += itemRect.top - navRect.top - navRect.height / 2 + itemRect.height / 2;
         }
       }

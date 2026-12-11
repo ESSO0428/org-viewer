@@ -41,7 +41,7 @@ The full template in the extension covers file naming conventions, when to creat
 ## Features
 
 - **Dual-format preview** — `.org` and `.md` files rendered side-by-side with real-time updates on every edit
-- **Collapsible sections** — Click any heading to collapse/expand its content
+- **Collapsible sections** — Click any heading to collapse/expand its content, or use the − / level / + controls in the TOC to fold by heading level
 - **Sticky headings** — Headings pin to the top as you scroll, stacking neatly under parent headings
 - **Table of contents** — Fixed sidebar with scroll spy, click-to-navigate, and token count badge
 - **Token count** — See the file's token count in the TOC header — useful for managing AI context window budgets

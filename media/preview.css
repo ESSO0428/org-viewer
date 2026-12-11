@@ -735,6 +735,51 @@ del {
   color: var(--vscode-list-hoverForeground, #fff);
 }
 
+/* Collapse and expand by heading level */
+.toc-fold-controls {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+  padding: 0 12px 6px;
+  margin-bottom: 4px;
+  background-color: inherit;
+}
+
+.toc-fold-btn,
+.toc-fold-level {
+  font-family: inherit;
+  font-size: 1em;
+  color: var(--vscode-dropdown-foreground, #ccc);
+  background-color: var(--vscode-dropdown-background, #3c3c3c);
+  border: 1px solid var(--vscode-dropdown-border, #555);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.toc-fold-btn {
+  flex: none;
+  width: 2em;
+  padding: 1px 0;
+}
+
+.toc-fold-level {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 2px;
+}
+
+.toc-fold-btn:disabled,
+.toc-fold-level:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.doc-toc.toc-collapsed .toc-fold-controls {
+  display: none;
+}
+
 /* Collapsed sections, and the headings inside them */
 .toc-item-collapsed::before {
   content: "▶";
@@ -745,6 +790,11 @@ del {
 
 .toc-item-hidden {
   opacity: 0.5;
+}
+
+/* Only mark headings that can be seen */
+.toc-item-hidden.toc-item-collapsed::before {
+  content: none;
 }
 
 .toc-item.active {
