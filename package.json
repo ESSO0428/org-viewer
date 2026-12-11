@@ -2,7 +2,7 @@
   "name": "org-viewer-community",
   "displayName": "Org Viewer Community",
   "description": "Unofficial fork of Org Viewer by Joh4nn3s-00. Enhanced live preview for Org-mode (.org) and Markdown (.md) files — collapsible sections, TOC sidebar, syntax highlighting, token count, and Doc Map.",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "publisher": "esso0428",
   "license": "MIT",
   "repository": {
