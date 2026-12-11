@@ -1,5 +1,6 @@
 /**
- * Controls that collapse and expand sections by heading level.
+ * Controls that collapse and expand sections by heading level, either in the
+ * whole document or in one section.
  */
 
 interface Section {
@@ -10,8 +11,22 @@ interface Section {
   visible: boolean;
 }
 
+interface FoldControls {
+  root: HTMLElement;
+  /** The section the controls act on, or undefined for the whole document */
+  scope?: () => HTMLElement | null;
+}
+
+/**
+ * Runs a change to sections. In a section, it's given that section, so that
+ * it can keep it in view.
+ */
+export type Fold = (change: () => void, section: HTMLElement | null) => void;
+
 const EXPAND_ALL = "all";
 const CUSTOM = "custom";
+
+let instances: FoldControls[] = [];
 
 export function setCollapsed(section: Element, collapsed: boolean): void {
   section.classList.toggle("is-collapsed", collapsed);
@@ -21,67 +36,86 @@ export function setCollapsed(section: Element, collapsed: boolean): void {
 }
 
 /**
- * Create the controls. Changes to sections are passed to `fold`, which has to
- * run them, so that it can do things before and after.
+ * Create controls for the whole document, or for the section `scope` returns.
  */
-export function createFoldControls(fold: (change: () => void) => void): HTMLElement {
-  const controls = document.createElement("div");
-  controls.className = "toc-fold-controls";
+export function createFoldControls(
+  className: string,
+  fold: Fold,
+  scope?: () => HTMLElement | null
+): HTMLElement {
+  const root = document.createElement("div");
+  root.className = `fold-controls ${className}`;
+  const where = scope ? " in this section" : "";
 
-  const button = (className: string, text: string, title: string, change: () => void) => {
+  const run = (change: (sections: Section[]) => void) => {
+    const section = scope ? scope() : null;
+    if (scope && !section) return;
+    fold(() => change(getSections(section)), section);
+  };
+
+  const button = (className: string, text: string, title: string, change: (s: Section[]) => void) => {
     const el = document.createElement("button");
-    el.className = `toc-fold-btn ${className}`;
+    el.className = `fold-btn ${className}`;
     el.textContent = text;
-    el.title = title;
-    el.setAttribute("aria-label", title);
-    el.addEventListener("click", () => fold(change));
+    el.title = title + where;
+    el.setAttribute("aria-label", el.title);
+    el.addEventListener("click", () => run(change));
     return el;
   };
 
   const select = document.createElement("select");
-  select.className = "toc-fold-level";
-  select.title = "Heading levels to show";
+  select.className = "fold-level";
+  select.title = "Heading levels to show" + where;
   select.setAttribute("aria-label", select.title);
   select.addEventListener("change", () => {
-    const level = select.value === EXPAND_ALL ? Infinity : Number(select.value);
-    fold(() => showLevels(level));
+    const max = select.value === EXPAND_ALL ? Infinity : Number(select.value);
+    run((sections) => {
+      for (const { el, level } of sections) setCollapsed(el, level >= max);
+    });
   });
 
-  controls.append(
-    button("toc-fold-less", "−", "Collapse the deepest level", collapseDeepest),
+  root.append(
+    button("fold-less", "−", "Collapse the deepest level", collapseDeepest),
     select,
-    button("toc-fold-more", "+", "Expand the next level", expandNext)
+    button("fold-more", "+", "Expand the next level", expandNext)
   );
-  return controls;
+  instances.push({ root, scope });
+  return root;
 }
 
-/** Update the controls after sections have changed. */
+/** Update all controls after sections, or the current section, changed. */
 export function updateFoldControls(): void {
-  const select = document.querySelector<HTMLSelectElement>(".toc-fold-level");
-  const less = document.querySelector<HTMLButtonElement>(".toc-fold-less");
-  const more = document.querySelector<HTMLButtonElement>(".toc-fold-more");
-  if (!select || !less || !more) return;
+  instances = instances.filter(({ root }) => root.isConnected);
+  for (const { root, scope } of instances) {
+    const select = root.querySelector<HTMLSelectElement>(".fold-level")!;
+    const less = root.querySelector<HTMLButtonElement>(".fold-less")!;
+    const more = root.querySelector<HTMLButtonElement>(".fold-more")!;
 
-  const sections = getSections();
-  const levels = [...new Set(sections.map(({ level }) => level))].sort((a, b) => a - b);
-  const current = currentLevel(sections, levels);
+    const section = scope ? scope() : null;
+    const sections = scope && !section ? [] : getSections(section);
+    const levels = [...new Set(sections.map(({ level }) => level))].sort((a, b) => a - b);
 
-  const option = (value: string, text: string) => new Option(text, value);
-  const custom = option(CUSTOM, "Custom");
-  custom.hidden = true;
-  select.replaceChildren(
-    custom,
-    ...levels.map((level, i) => option(String(level), i === 0 ? "Collapse all" : `Level ${level}`)),
-    option(EXPAND_ALL, "Expand all")
-  );
-  select.value = current;
-  select.disabled = sections.length === 0;
-  less.disabled = !sections.some(({ visible, collapsed }) => visible && !collapsed);
-  more.disabled = !sections.some(({ collapsed }) => collapsed);
+    const option = (value: string, text: string) => new Option(text, value);
+    const custom = option(CUSTOM, "Custom");
+    custom.hidden = true;
+    select.replaceChildren(
+      custom,
+      ...levels.map((level, i) => option(String(level), i === 0 ? "Collapse all" : `Level ${level}`)),
+      option(EXPAND_ALL, "Expand all")
+    );
+    select.value = currentLevel(sections, levels);
+    select.disabled = sections.length === 0;
+    less.disabled = !sections.some(({ visible, collapsed }) => visible && !collapsed);
+    more.disabled = !sections.some(({ collapsed }) => collapsed);
+  }
 }
 
-function getSections(): Section[] {
-  return Array.from(document.querySelectorAll<HTMLElement>(".doc-preview .doc-section"))
+/** Sections that have content, in a section (itself included) or everywhere. */
+function getSections(scope: HTMLElement | null): Section[] {
+  const all = scope
+    ? [scope, ...scope.querySelectorAll<HTMLElement>(".doc-section")]
+    : Array.from(document.querySelectorAll<HTMLElement>(".doc-preview .doc-section"));
+  return all
     .filter((el) => el.querySelector(":scope > .section-body")?.hasChildNodes())
     .map((el) => ({
       el,
@@ -91,7 +125,7 @@ function getSections(): Section[] {
     }));
 }
 
-/** The level that looks like the current state of the document. */
+/** The level that looks like the current state of the sections. */
 function currentLevel(sections: Section[], levels: number[]): string {
   const visible = sections.filter((section) => section.visible);
   const matches = (max: number) =>
@@ -101,13 +135,7 @@ function currentLevel(sections: Section[], levels: number[]): string {
   return String(levels.find(matches) ?? CUSTOM);
 }
 
-/** Show headings up to a level, collapsing the sections from there on. */
-function showLevels(max: number): void {
-  for (const { el, level } of getSections()) setCollapsed(el, level >= max);
-}
-
-function collapseDeepest(): void {
-  const sections = getSections();
+function collapseDeepest(sections: Section[]): void {
   const expanded = sections.filter(({ visible, collapsed }) => visible && !collapsed);
   const deepest = Math.max(...expanded.map(({ level }) => level));
   for (const { el, level } of sections) {
@@ -115,8 +143,7 @@ function collapseDeepest(): void {
   }
 }
 
-function expandNext(): void {
-  const sections = getSections();
+function expandNext(sections: Section[]): void {
   const collapsed = sections.filter((section) => section.collapsed);
   const shallowest = Math.min(...collapsed.map(({ level }) => level));
   for (const { el, level } of sections) {

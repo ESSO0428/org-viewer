@@ -328,7 +328,10 @@ function buildToc(): void {
   header.appendChild(collapseBtn);
 
   nav.appendChild(header);
-  nav.appendChild(createFoldControls(foldKeepingPosition));
+  // Folds the section marked in the TOC
+  nav.appendChild(createFoldControls("toc-fold-controls", foldKeepingPosition, () =>
+    (pinnedHeading ?? findActiveHeading())?.closest<HTMLElement>(".doc-section") ?? null
+  ));
 
   const list = document.createElement("div");
   list.className = "toc-items";
@@ -411,11 +414,13 @@ function markCollapsedInToc(): void {
 }
 
 /**
- * Collapse or expand sections, keeping the heading being read where it is.
- * If it gets hidden, the heading of the collapsed section around it is kept.
+ * Collapse or expand sections, keeping the heading being read where it is:
+ * the one of the section being folded, if any. If it gets hidden, the heading
+ * of the collapsed section around it is kept.
  */
-function foldKeepingPosition(change: () => void): void {
-  const reading = findActiveHeading();
+function foldKeepingPosition(change: () => void, folded: HTMLElement | null): void {
+  const foldedHeading = folded?.querySelector<HTMLElement>(":scope > .section-heading") ?? null;
+  const reading = foldedHeading ?? findActiveHeading();
   const before = new Map<Element, { heading: number; section: number }>();
   for (let el = reading?.closest(".doc-section"); el; el = el.parentElement?.closest(".doc-section")) {
     const heading = el.querySelector(":scope > .section-heading")!;
@@ -442,7 +447,8 @@ function foldKeepingPosition(change: () => void): void {
     window.scrollBy({ top: moved });
   }
 
-  pinnedHeading = null;
+  // Keep folding the same section, wherever it ends up
+  pinnedHeading = foldedHeading;
   markCollapsedInToc();
   updateActiveTocItem();
 }
@@ -521,6 +527,8 @@ function buildViewToggle(): void {
   swapBtn.title = "Swap sides with the editor";
   swapBtn.setAttribute("aria-label", swapBtn.title);
   swapBtn.addEventListener("click", () => vscode.postMessage({ command: "swapWithEditor" }));
+  const foldControls = createFoldControls("toolbar-fold-controls", foldKeepingPosition);
+  bar.appendChild(foldControls);
   bar.appendChild(swapBtn);
 
   // Insert before the article
@@ -567,6 +575,7 @@ function buildViewToggle(): void {
     mapContainer.style.display = "none";
     templateContainer.style.display = "none";
     feedbackContainer.style.display = "none";
+    foldControls.hidden = activeBtn !== previewBtn;
   }
 
   previewBtn.addEventListener("click", () => {
@@ -1001,7 +1010,11 @@ function setupScrollSpy(): void {
 
   // Scroll events don't say who scrolled, so watch for user input instead.
   for (const type of ["wheel", "touchmove", "keydown", "pointerdown"]) {
-    window.addEventListener(type, () => { pinnedHeading = null; }, { passive: true });
+    window.addEventListener(type, (e) => {
+      // Except the controls that fold the section marked in the TOC
+      if ((e.target as Element).closest?.(".toc-fold-controls")) return;
+      pinnedHeading = null;
+    }, { passive: true });
   }
 
   updateActiveTocItem();
@@ -1054,6 +1067,7 @@ function updateActiveTocItem(): void {
       }
     }
   }
+  updateFoldControls();
 }
 
 // ─── 10. Internal Anchor Links ───────────────────────────────────

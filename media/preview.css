@@ -735,20 +735,39 @@ del {
   color: var(--vscode-list-hoverForeground, #fff);
 }
 
-/* Collapse and expand by heading level */
+/* Collapse and expand by heading level: in the TOC for its marked section,
+   in the toolbar for the whole document */
+.fold-controls {
+  display: flex;
+  gap: 4px;
+}
+
 .toc-fold-controls {
   position: sticky;
   top: 0;
   z-index: 1;
-  display: flex;
-  gap: 4px;
   padding: 0 12px 6px;
   margin-bottom: 4px;
   background-color: inherit;
 }
 
-.toc-fold-btn,
-.toc-fold-level {
+.toolbar-fold-controls {
+  margin-left: auto;
+  align-items: center;
+  font-size: 0.8em;
+}
+
+.toolbar-fold-controls[hidden] {
+  display: none;
+}
+
+.toolbar-fold-controls .fold-level {
+  flex: none;
+  width: 8.5em;
+}
+
+.fold-btn,
+.fold-level {
   font-family: inherit;
   font-size: 1em;
   color: var(--vscode-dropdown-foreground, #ccc);
@@ -758,20 +777,20 @@ del {
   cursor: pointer;
 }
 
-.toc-fold-btn {
+.fold-btn {
   flex: none;
   width: 2em;
   padding: 1px 0;
 }
 
-.toc-fold-level {
+.fold-level {
   flex: 1;
   min-width: 0;
   padding: 1px 2px;
 }
 
-.toc-fold-btn:disabled,
-.toc-fold-level:disabled {
+.fold-btn:disabled,
+.fold-level:disabled {
   opacity: 0.4;
   cursor: default;
 }
