@@ -1,6 +1,9 @@
 import * as assert from "assert";
 
-import { mdToHtml } from "../../src/parsers/mdParser";
+import { mdToHtml as parse } from "../../src/parsers/mdParser";
+
+// Source lines for scroll sync are irrelevant here
+const mdToHtml = async (md: string) => (await parse(md)).replace(/ data-line="[0-9]+"/g, "");
 
 const INLINE = 'class="language-math math-inline"';
 const DISPLAY = 'class="language-math math-display"';

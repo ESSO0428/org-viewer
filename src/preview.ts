@@ -23,15 +23,17 @@ interface DocFileEntry {
 
 /**
  * Manages webview preview panels for .org documents.
- * Tracks one panel per document URI and supports a "follow" panel
+ * Tracks which document each panel shows and supports a "follow" panel
  * that automatically switches to whichever .org file is active.
  */
 export class PreviewManager {
-  private readonly panels = new Map<string, vscode.WebviewPanel>();
+  /** Every open panel, with the URI of the document it currently shows. */
+  private readonly panels = new Map<vscode.WebviewPanel, string>();
   private readonly initialized = new Set<vscode.WebviewPanel>();
+  /** Panels whose content was updated since their page was loaded. */
+  private readonly outdated = new Set<vscode.WebviewPanel>();
   private readonly extensionUri: vscode.Uri;
   private followPanel: vscode.WebviewPanel | null = null;
-  private followKey: string | null = null;
 
   /** Until when to ignore editors scrolling, because the preview scrolled them. */
   private ignoreEditorScrollUntil = 0;
@@ -42,21 +44,16 @@ export class PreviewManager {
 
   async show(document: vscode.TextDocument, beside: boolean): Promise<void> {
     const key = document.uri.toString();
-    const existing = this.panels.get(key);
+    const existing =
+      this.panelsFor(key)[0] ?? (beside ? this.followPanel : null);
 
     if (existing) {
-      existing.reveal(beside ? vscode.ViewColumn.Beside : undefined);
-      await this.update(existing, document);
-      return;
-    }
-
-    if (beside && this.followPanel) {
-      if (this.followKey) {
-        this.panels.delete(this.followKey);
+      if (this.panels.get(existing) !== key) {
+        this.panels.set(existing, key);
+        this.initialized.delete(existing);
       }
-      this.panels.set(key, this.followPanel);
-      this.followKey = key;
-      await this.update(this.followPanel, document);
+      existing.reveal();
+      await this.update(existing, document);
       return;
     }
 
@@ -80,19 +77,18 @@ export class PreviewManager {
       }
     );
 
-    this.panels.set(key, panel);
+    this.panels.set(panel, key);
 
     if (beside) {
       this.followPanel = panel;
-      this.followKey = key;
     }
 
     panel.onDidDispose(() => {
-      this.panels.delete(key);
+      this.panels.delete(panel);
       this.initialized.delete(panel);
+      this.outdated.delete(panel);
       if (this.followPanel === panel) {
         this.followPanel = null;
-        this.followKey = null;
       }
     });
 
@@ -101,8 +97,7 @@ export class PreviewManager {
   }
 
   async updateIfVisible(document: vscode.TextDocument): Promise<void> {
-    const panel = this.panels.get(document.uri.toString());
-    if (panel) {
+    for (const panel of this.panelsFor(document.uri.toString())) {
       await this.update(panel, document);
     }
   }
@@ -111,14 +106,9 @@ export class PreviewManager {
     if (!this.followPanel) return;
 
     const key = document.uri.toString();
-    if (this.followKey === key) return;
+    if (this.panels.get(this.followPanel) === key) return;
 
-    if (this.followKey) {
-      this.panels.delete(this.followKey);
-    }
-    this.panels.set(key, this.followPanel);
-    this.followKey = key;
-
+    this.panels.set(this.followPanel, key);
     // Force full HTML reload when switching files (different document)
     this.initialized.delete(this.followPanel);
     await this.update(this.followPanel, document);
@@ -128,12 +118,14 @@ export class PreviewManager {
   followEditorScroll(editor: vscode.TextEditor): void {
     if (Date.now() < this.ignoreEditorScrollUntil || !isScrollSyncEnabled()) return;
 
-    const panel = this.panels.get(editor.document.uri.toString());
-    panel?.webview.postMessage({
-      command: "scrollToLine",
-      docUri: editor.document.uri.toString(),
-      line: getEditorLine(editor),
-    });
+    const docUri = editor.document.uri.toString();
+    for (const panel of this.panelsFor(docUri)) {
+      panel.webview.postMessage({
+        command: "scrollToLine",
+        docUri,
+        line: getEditorLine(editor),
+      });
+    }
   }
 
   /** Scroll a document's editors to where its preview is. */
@@ -144,6 +136,10 @@ export class PreviewManager {
     for (const editor of editorsFor(docUri)) {
       scrollEditorToLine(editor, line);
     }
+  }
+
+  private panelsFor(key: string): vscode.WebviewPanel[] {
+    return [...this.panels.keys()].filter((panel) => this.panels.get(panel) === key);
   }
 
   private setupMessageHandler(panel: vscode.WebviewPanel): void {
@@ -169,6 +165,7 @@ export class PreviewManager {
       } else if (message.command === "openExternal" && message.url) {
         await vscode.env.openExternal(vscode.Uri.parse(message.url));
       } else if (message.command === "ready") {
+        await this.refreshIfOutdated(panel);
         editorsFor(message.docUri).forEach((editor) => this.followEditorScroll(editor));
       } else if (message.command === "previewScrolled") {
         this.followPreviewScroll(message.docUri, message.line);
@@ -291,12 +288,27 @@ export class PreviewManager {
     }
   }
 
+  /**
+   * VS Code discards a panel's page while it's behind another tab, and then
+   * loads its original HTML again.
+   */
+  private async refreshIfOutdated(panel: vscode.WebviewPanel): Promise<void> {
+    if (!this.outdated.has(panel)) return;
+
+    const key = this.panels.get(panel);
+    const document = vscode.workspace.textDocuments.find((doc) => doc.uri.toString() === key);
+    if (document) await this.update(panel, document);
+  }
+
   private async update(
     panel: vscode.WebviewPanel,
     document: vscode.TextDocument
   ): Promise<void> {
     const rawText = document.getText();
     let html = await parseToHtml(rawText, document.languageId);
+    // The panel may have been closed or switched to another file while parsing
+    if (this.panels.get(panel) !== document.uri.toString()) return;
+
     html = rewriteImageSrcs(html, panel.webview, document.uri);
     const tokens = countTokens(rawText);
     const docUri = document.uri.toString();
@@ -306,12 +318,14 @@ export class PreviewManager {
     if (!this.initialized.has(panel)) {
       // First render: set full HTML (creates the page shell)
       this.initialized.add(panel);
+      this.outdated.delete(panel);
       panel.webview.html = buildWebviewHtml(
         panel.webview, this.extensionUri, html, tokens, document.lineCount, docUri, currentFile
       );
     } else {
       // Subsequent renders: send just the new content via messaging
       // so the webview can swap it in without a full page reload
+      this.outdated.add(panel);
       panel.webview.postMessage({
         command: "contentUpdate",
         html,
