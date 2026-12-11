@@ -127,6 +127,7 @@ function buildSections(): void {
       child.addEventListener("click", (e) => {
         const target = e.target as HTMLElement;
         if (target.closest("a") || target.closest(".file-ref")) return;
+        if (!target.closest(".section-toggle") && jumpToSectionStart(section, child as HTMLElement)) return;
         // Clicks on the empty space next to the title don't count
         if (target === child) return;
 
@@ -956,6 +957,21 @@ function scrollToHeading(heading: HTMLElement): void {
 
   flashHeading(heading);
   updateActiveTocItem();
+}
+
+/**
+ * If a heading is stuck to the top, scroll back to where its section starts,
+ * leaving the heading where it is. Returns whether it was stuck.
+ */
+function jumpToSectionStart(section: HTMLElement, heading: HTMLElement): boolean {
+  const offset = heading.getBoundingClientRect().top - section.getBoundingClientRect().top;
+  if (offset < 1) return false;
+
+  pinnedHeading = heading;
+  previewIsScrolling = true;
+  window.scrollBy({ top: -offset, behavior: "smooth" });
+  flashHeading(heading);
+  return true;
 }
 
 /** Expand every collapsed section containing the element. */
