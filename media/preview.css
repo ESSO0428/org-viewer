@@ -735,6 +735,18 @@ del {
   color: var(--vscode-list-hoverForeground, #fff);
 }
 
+/* Collapsed sections, and the headings inside them */
+.toc-item-collapsed::before {
+  content: "▶";
+  margin-right: 0.4em;
+  font-size: 0.7em;
+  vertical-align: 0.1em;
+}
+
+.toc-item-hidden {
+  opacity: 0.5;
+}
+
 .toc-item.active {
   border-left-color: currentColor;
   background-color: rgba(255, 255, 255, 0.05);

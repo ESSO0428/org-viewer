@@ -135,6 +135,7 @@ function buildSections(): void {
           const collapsed = body.classList.toggle("collapsed");
           toggle.textContent = collapsed ? "\u25B6" : "\u25BC";
           section.classList.toggle("is-collapsed", collapsed);
+          markCollapsedInToc();
         }
       });
 
@@ -396,6 +397,18 @@ function fillToc(list: HTMLElement): void {
   });
 }
 
+/** Show in the TOC which sections are collapsed, and which headings that hides. */
+function markCollapsedInToc(): void {
+  document.querySelectorAll<HTMLElement>(".toc-item").forEach((item) => {
+    const id = item.getAttribute("data-toc-id");
+    const section = document.querySelector(`.section-heading[data-toc-id="${id}"]`)?.parentElement;
+    const collapsed = section?.classList.contains("is-collapsed") ?? false;
+    const hidden = Boolean(section?.parentElement?.closest(".is-collapsed"));
+    item.classList.toggle("toc-item-collapsed", collapsed);
+    item.classList.toggle("toc-item-hidden", hidden);
+  });
+}
+
 /** Update the TOC after the document has changed. */
 function updateToc(): void {
   const list = document.querySelector<HTMLElement>(".doc-toc .toc-items");
@@ -415,6 +428,7 @@ function updateToc(): void {
 
   list.innerHTML = "";
   fillToc(list);
+  markCollapsedInToc();
 }
 
 function formatTokenCount(count: number): string {
@@ -923,6 +937,7 @@ function expandSections(el: Element | null): void {
     }
     section = section.parentElement?.closest(".doc-section") ?? null;
   }
+  markCollapsedInToc();
 }
 
 // ─── 9. Scroll Spy ──────────────────────────────────────────────
