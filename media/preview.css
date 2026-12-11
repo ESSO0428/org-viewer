@@ -873,9 +873,14 @@ a.file-ref-org:hover {
    View Toggle Bar (Preview / Doc Map)
    ═══════════════════════════════════════ */
 .view-toggle-bar {
+  position: sticky;
+  top: 0;
+  /* Above the sticky headings, below the TOC */
+  z-index: 70;
+  background-color: var(--vscode-editor-background);
   display: flex;
   gap: 2px;
-  padding: 6px 0 12px;
+  padding: 6px 0;
   border-bottom: 1px solid var(--vscode-panel-border, #333);
   margin-bottom: 12px;
 }

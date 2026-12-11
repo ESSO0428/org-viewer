@@ -45,6 +45,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   linkifyFileReferences();
   buildToc();
   buildViewToggle();
+  setStickyOffsets();
   setupScrollSpy();
   setupMessageListener();
   setupAnchorLinks();
@@ -163,11 +164,13 @@ function buildSections(): void {
 
 function setStickyOffsets(): void {
   const headings = document.querySelectorAll<HTMLElement>(".section-heading");
+  // Headings stick below the toolbar, which is sticky too
+  const toolbar = document.querySelector<HTMLElement>(".view-toggle-bar")?.offsetHeight ?? 0;
 
   headings.forEach((heading, index) => {
     heading.setAttribute("data-toc-id", String(index));
 
-    let top = 0;
+    let top = toolbar;
     let ancestor: Element | null =
       heading.closest(".doc-section")?.parentElement?.closest(".doc-section") ??
       null;
