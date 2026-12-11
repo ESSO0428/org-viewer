@@ -384,6 +384,14 @@ networks:
 | TOC Generation | ⚠️ | `src/toc.ts` | Needs testing |
 | Token Counter | ✅ | `lib/counter.js` | ~~Deprecated~~ |
 
+## Math
+
+Inline math like $E = mc^2$ and $h^2_{\mathrm{SNP}}$ flows with text, while prices like $5 and $10 stay as they are.
+
+$$
+R^2 = 1 - \frac{\sum_i (y_i - \hat y_i)^2}{\sum_i (y_i - \bar y)^2}
+$$
+
 ## Blockquotes
 
 > This is a simple blockquote.

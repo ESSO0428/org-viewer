@@ -299,6 +299,7 @@ function buildWebviewHtml(
   currentFile: string
 ): string {
   const cssUri = getUri(webview, extensionUri, ["media", "preview.css"]);
+  const katexCssUri = getUri(webview, extensionUri, ["media", "katex", "katex.min.css"]);
   const jsUri = getUri(webview, extensionUri, ["media", "preview.js"]);
   const mermaidUri = getUri(webview, extensionUri, ["media", "mermaid.min.js"]);
   const nonce = getNonce();
@@ -310,8 +311,9 @@ function buildWebviewHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'none'; img-src ${webview.cspSource}; style-src ${webview.cspSource} 'nonce-${nonce}' 'unsafe-inline'; script-src 'nonce-${nonce}';"
+    content="default-src 'none'; img-src ${webview.cspSource}; font-src ${webview.cspSource}; style-src ${webview.cspSource} 'nonce-${nonce}' 'unsafe-inline'; script-src 'nonce-${nonce}';"
   />
+  <link rel="stylesheet" href="${katexCssUri}" />
   <link rel="stylesheet" href="${cssUri}" />
   <title>Doc Preview</title>
 </head>

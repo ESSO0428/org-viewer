@@ -13,9 +13,11 @@
  * 8. Heading flash animation on TOC/anchor navigation
  * 9. Templates tab — documentation templates with copy-to-clipboard
  * 10. Mermaid diagrams
+ * 11. Math rendering (KaTeX)
  */
 
 import hljs from "highlight.js/lib/common";
+import katex from "katex";
 import { renderMermaidDiagrams } from "./webview/mermaid";
 
 // VS Code webview API for messaging back to the extension host
@@ -32,6 +34,7 @@ interface WebviewState {
 
 document.addEventListener("DOMContentLoaded", async () => {
   await renderMermaidDiagrams(copyText);
+  renderMath();
   highlightCode();
   buildSections();
   setStickyOffsets();
@@ -49,6 +52,24 @@ document.addEventListener("DOMContentLoaded", async () => {
 function highlightCode(): void {
   document.querySelectorAll("pre code[class*='language-']").forEach((el) => {
     hljs.highlightElement(el as HTMLElement);
+  });
+}
+
+// ─── Math Rendering ──────────────────────────────────────────────
+
+// Must run before highlightCode(), which would pick up the same <code> nodes.
+// KaTeX renders here rather than in the parser because it needs inline styles:
+// the CSP blocks them in HTML, but not when set through the DOM.
+function renderMath(): void {
+  document.querySelectorAll<HTMLElement>("code.language-math").forEach((code) => {
+    const isBlock = code.parentElement?.tagName === "PRE";
+    const target = document.createElement(isBlock ? "div" : "span");
+    katex.render(code.textContent || "", target, {
+      displayMode: isBlock || code.classList.contains("math-display"),
+      throwOnError: false,
+      strict: "ignore",
+    });
+    (isBlock ? code.parentElement! : code).replaceWith(target);
   });
 }
 
@@ -187,6 +208,7 @@ function linkifyFileReferences(): void {
       parent.closest("pre") ||
       parent.closest("code") ||
       parent.closest("a") ||
+      parent.closest(".katex") ||
       parent.closest(".file-ref")
     )) continue;
 
@@ -342,6 +364,10 @@ function fillToc(list: HTMLElement): void {
     const clone = heading.cloneNode(true) as HTMLElement;
     const toggleEl = clone.querySelector(".section-toggle");
     if (toggleEl) toggleEl.remove();
+    // KaTeX repeats each formula for accessibility; keep only its source.
+    clone.querySelectorAll(".katex").forEach((el) => {
+      el.replaceWith(el.querySelector("annotation")?.textContent || "");
+    });
     const text = clone.textContent?.trim() || "";
 
     const item = document.createElement("a");
@@ -611,6 +637,7 @@ async function updateContent(update: ContentUpdate): Promise<void> {
   article.innerHTML = update.html;
 
   await renderMermaidDiagrams(copyText);
+  renderMath();
   highlightCode();
   buildSections();
   setStickyOffsets();

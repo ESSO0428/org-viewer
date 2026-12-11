@@ -33,6 +33,7 @@ const webviewOptions = {
 const testOptions = {
   entryPoints: [
     "test/suite/orgParser.test.ts",
+    "test/suite/mdParser.test.ts",
     "test/suite/extension.test.ts",
     "test/suite/index.ts",
     "test/runTest.ts",
@@ -47,12 +48,28 @@ const testOptions = {
   sourcemap: true,
 };
 
+/** Copy KaTeX's stylesheet and fonts to media/, where the webview can load them. */
+function copyKatexAssets() {
+  const src = path.join(__dirname, "node_modules/katex");
+  const dest = path.join(__dirname, "media/katex");
+  fs.mkdirSync(path.join(dest, "fonts"), { recursive: true });
+  fs.copyFileSync(path.join(src, "LICENSE"), path.join(dest, "LICENSE"));
+  fs.copyFileSync(path.join(src, "dist/katex.min.css"), path.join(dest, "katex.min.css"));
+  // VS Code's Chromium only needs the woff2 variants.
+  for (const font of fs.readdirSync(path.join(src, "dist/fonts"))) {
+    if (font.endsWith(".woff2")) {
+      fs.copyFileSync(path.join(src, "dist/fonts", font), path.join(dest, "fonts", font));
+    }
+  }
+}
+
 /** Copy browser assets that are loaded as they are from node_modules to media/. */
 function copyAssets() {
   fs.copyFileSync(
     path.join(__dirname, "node_modules/mermaid/dist/mermaid.min.js"),
     path.join(__dirname, "media/mermaid.min.js")
   );
+  copyKatexAssets();
 }
 
 async function main() {

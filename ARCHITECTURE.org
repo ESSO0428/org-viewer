@@ -23,6 +23,7 @@ Communication: extension host sends HTML + metadata via =webview.postMessage()=.
 | remark-parse | 11.x | Markdown text → mdast |
 | rehype-raw | 7.x | Processes raw HTML in AST trees |
 | rehype-slug | 6.x | Adds id= attributes to headings |
+| KaTeX | 0.19.x | Math rendering for Markdown |
 | highlight.js | 11.x | Syntax highlighting (common bundle, ~40 languages) |
 | gpt-tokenizer | 2.x | Token counting (cl100k_base encoding) |
 
@@ -43,7 +44,7 @@ After parsing, =rewriteImageSrcs()= post-processes the HTML to convert relative 
 ** Rendering (Webview)
 
 #+BEGIN_EXAMPLE
-HTML → highlight.js → buildSections → setStickyOffsets → linkifyFileReferences
+HTML → renderMath → highlight.js → buildSections → setStickyOffsets → linkifyFileReferences
      → buildToc → buildViewToggle → setupScrollSpy → setupMessageListener
      → setupAnchorLinks → restoreTocState
 #+END_EXAMPLE
@@ -61,6 +62,7 @@ All DOM restructuring happens client-side. The parser output is clean HTML; the 
 | Bundler | esbuild dual-target | Two bundles from one config; faster than webpack | No HMR, but watch mode is fast enough |
 | DOM restructuring | Client-side in webview | Keeps parser output clean; all formatting is progressive enhancement | Adds webview script weight (~30KB bundled) |
 | Syntax highlighting | highlight.js common bundle | ~40 languages vs 190+ full bundle; keeps webview lean | Missing languages won't highlight |
+| Math rendering | KaTeX in the webview | Sets inline styles through the DOM, so style-src needs no 'unsafe-inline' | Markdown only; adds ~270KB to the webview bundle |
 | Sticky headings | Pixel offsets via offsetHeight | Accurate regardless of font size or zoom level | Requires recalculation on content changes |
 | Token counting | gpt-tokenizer cl100k_base | LLM context budget awareness for documentation files | Approximation — actual token counts vary by model |
 | Doc Map scope | .org files only | .org files are primary LLM documentation; avoids noise from .md files | Users expecting .md in Doc Map will be surprised |
@@ -76,7 +78,7 @@ All DOM restructuring happens client-side. The parser output is clean HTML; the 
 | Extension core | extension.ts | Command registration, debounced change handler, activation |
 | Preview manager | preview.ts | Panel lifecycle, parser dispatch, Doc Map discovery, image rewriting, template handling |
 | Org parser | parsers/orgParser.ts, parsers/orgMetadata.ts | Org text → HTML via uniorg pipeline + custom metadata plugin |
-| Markdown parser | parsers/mdParser.ts | Markdown text → HTML via remark pipeline |
+| Markdown parser | parsers/mdParser.ts, parsers/remarkMath.ts | Markdown text → HTML via remark pipeline |
 | Parser dispatch | parsers/index.ts | Routes languageId to correct parser |
 | Webview | webview.ts | DOM enhancement: sections, TOC, sticky headings, file refs, anchor links, Doc Map/Template UI |
 | Template | templateContent.ts | Embedded .org template string constant |
@@ -89,7 +91,7 @@ CSP header on every webview:
 - =default-src 'none'= — deny all by default
 - =style-src= — extension styles via nonce
 - =script-src= — extension scripts via nonce
-- =img-src= — webview resource URIs only
+- =img-src=, =font-src= — webview resource URIs only
 - =localResourceRoots= — media dir + document dir + workspace folders
 
 ---
