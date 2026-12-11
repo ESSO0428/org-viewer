@@ -765,14 +765,17 @@ function flashHeading(el: HTMLElement): void {
 // so headings too close to either end of the document to be centered still count.
 let pinnedHeading: HTMLElement | null = null;
 
-/** Center a heading in the viewport, expanding collapsed sections around it. */
+/**
+ * Center a heading in the viewport. Collapsed sections around it are expanded
+ * to make it visible, but its own section stays as it is.
+ */
 function scrollToHeading(heading: HTMLElement): void {
-  expandSections(heading);
+  const section = heading.closest(".doc-section") ?? heading;
+  expandSections(section.parentElement);
   pinnedHeading = heading;
 
   // Measure the section, not the heading: a sticky heading reports where it is
   // stuck, which may be far from where its section starts.
-  const section = heading.closest(".doc-section") ?? heading;
   const offset = (window.innerHeight - heading.offsetHeight) / 2;
   window.scrollBy({
     top: section.getBoundingClientRect().top - offset,
@@ -784,8 +787,8 @@ function scrollToHeading(heading: HTMLElement): void {
 }
 
 /** Expand every collapsed section containing the element. */
-function expandSections(el: Element): void {
-  let section: Element | null = el.closest(".doc-section");
+function expandSections(el: Element | null): void {
+  let section = el?.closest(".doc-section") ?? null;
   while (section) {
     const body = section.querySelector(":scope > .section-body");
     if (body?.classList.contains("collapsed")) {
@@ -905,13 +908,15 @@ function setupAnchorLinks(): void {
 
     e.preventDefault();
 
+    // Expand any collapsed ancestor sections so the target is visible
+    expandSections(target);
+
     const heading = target.closest<HTMLElement>(".section-heading");
     if (heading) {
       scrollToHeading(heading);
       return;
     }
 
-    expandSections(target);
     target.scrollIntoView({ behavior: "smooth", block: "center" });
     const parentHeading = target.closest(".doc-section")?.querySelector<HTMLElement>(":scope > .section-heading");
     flashHeading(parentHeading || (target as HTMLElement));
