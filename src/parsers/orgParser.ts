@@ -103,7 +103,9 @@ function wrapYamlFrontmatter(text: string): string {
  */
 export async function orgToHtml(orgText: string): Promise<string> {
   try {
-    const result = await processor.process(wrapYamlFrontmatter(orgText));
+    // uniorg doesn't recognize multi-line math with Windows line endings
+    const text = orgText.replace(/\r\n/g, "\n");
+    const result = await processor.process(wrapYamlFrontmatter(text));
     return String(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

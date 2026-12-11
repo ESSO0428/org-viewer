@@ -267,7 +267,6 @@ vsce publish          # Push to Marketplace (needs Azure PAT)
 - Letter-based ordered lists (a., b.) render as numeric
 
 ** Math / LaTeX (Org)
-- \[...\] display math syntax not converted to block display (only $$...$$ works)
 - Multi-line $$...$$ spanning paragraphs may get split into separate fragments
 - Some entities (\LaTeX, \copyright, \degree) rendered as math-inline instead of Unicode
 

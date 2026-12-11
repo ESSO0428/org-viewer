@@ -122,8 +122,19 @@ suite("Org Parser Test Suite", () => {
     assert.ok(result.includes("quick_reference"), "should preserve underscore text");
   });
 
+  test("should render multi-line math with Windows line endings", async () => {
+    const result = await orgToHtml("$$\r\nx = y\r\n$$");
+    assert.ok(result.includes("math-display"), result);
+  });
+
   test("should render display math as block", async () => {
     const result = await orgToHtml("$$E=mc^2$$");
     assert.ok(result.includes("math-display"), "should render as display math");
+  });
+
+  test("should render \\[...\\] math as block", async () => {
+    const result = await orgToHtml("\\[E = mc^2\\]");
+    assert.ok(result.includes("math-display"), result);
+    assert.ok(result.includes(">E = mc^2<"), result);
   });
 });

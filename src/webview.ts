@@ -65,15 +65,20 @@ function highlightCode(): void {
 // KaTeX renders here rather than in the parser because it needs inline styles:
 // the CSP blocks them in HTML, but not when set through the DOM.
 function renderMath(): void {
-  document.querySelectorAll<HTMLElement>("code.language-math").forEach((code) => {
-    const isBlock = code.parentElement?.tagName === "PRE";
+  // Markdown math is in <code class="language-math">, Org math in <span> and <div>
+  const selector = "code.language-math, .math-inline, .math-display";
+  document.querySelectorAll<HTMLElement>(selector).forEach((code) => {
+    const inPre = code.parentElement?.tagName === "PRE";
+    const isBlock = inPre || code.tagName === "DIV";
     const target = document.createElement(isBlock ? "div" : "span");
-    katex.render(code.textContent || "", target, {
+    // KaTeX has no multline environment
+    const tex = (code.textContent || "").replace(/\{multline(\*?)\}/g, "{gather$1}");
+    katex.render(tex, target, {
       displayMode: isBlock || code.classList.contains("math-display"),
       throwOnError: false,
       strict: "ignore",
     });
-    const replaced = isBlock ? code.parentElement! : code;
+    const replaced = inPre ? code.parentElement! : code;
     const line = code.dataset.line ?? replaced.dataset.line;
     if (line) target.dataset.line = line;
     replaced.replaceWith(target);

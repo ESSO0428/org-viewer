@@ -47,7 +47,7 @@ The full template in the extension covers file naming conventions, when to creat
 - **File reference detection** — File paths auto-detected and color-coded by type (`.org`/`.md` refs are clickable)
 - **Doc Map** — Workspace-wide view of all `.org` files, organized by layer (Strategic / Quick Reference / Other)
 - **Documentation Philosophy Template** — Built-in template you can copy into any project
-- **Org-mode rendering** — Headings, lists, tables, links, images, code blocks, math, metadata, planning lines, property drawers, CLOCK entries, TODO/DONE badges, priority cookies, tags
+- **Org-mode rendering** — Headings, lists, tables, links, images, code blocks, math (KaTeX), metadata, planning lines, property drawers, CLOCK entries, TODO/DONE badges, priority cookies, tags
 - **Markdown rendering** — Full GFM support including tables, task lists, strikethrough, and fenced code blocks, plus `$inline$` and `$$display$$` math via KaTeX
 - **Interactive Mermaid diagrams** — Mermaid diagrams in both `.org` (#+BEGIN_SRC mermaid) and `.md` (```mermaid) files render as interactive canvases — scroll to zoom, drag to pan, with +/−/⊡ controls and fit-to-viewport on load
 - **Scroll sync** — The preview and the editor scroll together, skipping collapsed sections (turn off with `"docViewer.scrollSync": false`)

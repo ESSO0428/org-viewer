@@ -292,7 +292,7 @@ function visitNode(node: OrgNode): OrgNode[] {
 
     case "latex-fragment": {
       const lf = node as LatexFragmentNode;
-      if (lf.value && lf.value.startsWith("$$")) {
+      if (lf.value && (lf.value.startsWith("$$") || lf.value.startsWith("\\["))) {
         return [{
           type: "latex-environment",
           affiliated: {},
