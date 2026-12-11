@@ -310,8 +310,7 @@ function buildToc(): void {
     item.title = text;
     item.addEventListener("click", (e) => {
       e.preventDefault();
-      heading.scrollIntoView({ behavior: "smooth", block: "center" });
-      flashHeading(heading);
+      scrollToHeading(heading);
     });
 
     list.appendChild(item);
@@ -759,38 +758,107 @@ function flashHeading(el: HTMLElement): void {
   }, { once: true });
 }
 
+// ─── Heading Navigation ──────────────────────────────────────────
+
+// The heading last navigated to. It stays active in the TOC until the user
+// scrolls, so the highlight doesn't run through every section on the way, and
+// so headings too close to either end of the document to be centered still count.
+let pinnedHeading: HTMLElement | null = null;
+
+/** Center a heading in the viewport, expanding collapsed sections around it. */
+function scrollToHeading(heading: HTMLElement): void {
+  expandSections(heading);
+  pinnedHeading = heading;
+
+  // Measure the section, not the heading: a sticky heading reports where it is
+  // stuck, which may be far from where its section starts.
+  const section = heading.closest(".doc-section") ?? heading;
+  const offset = (window.innerHeight - heading.offsetHeight) / 2;
+  window.scrollBy({
+    top: section.getBoundingClientRect().top - offset,
+    behavior: "smooth",
+  });
+
+  flashHeading(heading);
+  updateActiveTocItem();
+}
+
+/** Expand every collapsed section containing the element. */
+function expandSections(el: Element): void {
+  let section: Element | null = el.closest(".doc-section");
+  while (section) {
+    const body = section.querySelector(":scope > .section-body");
+    if (body?.classList.contains("collapsed")) {
+      body.classList.remove("collapsed");
+      section.classList.remove("is-collapsed");
+      const toggle = section.querySelector(":scope > .section-heading .section-toggle");
+      if (toggle) toggle.textContent = "\u25BC";
+    }
+    section = section.parentElement?.closest(".doc-section") ?? null;
+  }
+}
+
 // ─── 9. Scroll Spy ──────────────────────────────────────────────
 
 function setupScrollSpy(): void {
-  const headings = document.querySelectorAll<HTMLElement>(".section-heading");
-  if (headings.length === 0) return;
+  if (!document.querySelector(".section-heading")) return;
 
   let ticking = false;
 
   window.addEventListener("scroll", () => {
     if (!ticking) {
       requestAnimationFrame(() => {
-        updateActiveTocItem(headings);
+        updateActiveTocItem();
         ticking = false;
       });
       ticking = true;
     }
   });
 
-  updateActiveTocItem(headings);
+  // Scroll events don't say who scrolled, so watch for user input instead.
+  for (const type of ["wheel", "touchmove", "keydown", "pointerdown"]) {
+    window.addEventListener(type, () => { pinnedHeading = null; }, { passive: true });
+  }
+
+  updateActiveTocItem();
 }
 
-function updateActiveTocItem(headings: NodeListOf<HTMLElement>): void {
+/**
+ * The viewport height a section has to scroll past to become the active one.
+ * This is the middle, where navigation puts headings, but it slides to the top
+ * and bottom edges at the ends of the document, where headings can't get there.
+ */
+function activationLine(): number {
+  const middle = window.innerHeight / 2;
+  const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+  if (maxScroll <= 0) return 0;
+
+  const slide = Math.min(middle, maxScroll / 2);
+  const fromTop = window.scrollY;
+  const fromBottom = maxScroll - window.scrollY;
+  if (fromTop < slide) return middle * (fromTop / slide);
+  if (fromBottom < slide) return 2 * middle - middle * (fromBottom / slide);
+  return middle;
+}
+
+function findActiveHeading(): HTMLElement | null {
+  const line = activationLine();
   let current: HTMLElement | null = null;
 
-  for (let i = 0; i < headings.length; i++) {
-    const heading = headings[i];
-    const rect = heading.getBoundingClientRect();
-    const stickyTop = parseFloat(heading.style.top) || 0;
-    if (rect.top <= stickyTop + 10) {
-      current = heading;
-    }
+  for (const heading of document.querySelectorAll<HTMLElement>(".section-heading")) {
+    // Headings inside collapsed sections have no position
+    if (heading.offsetParent === null) continue;
+
+    const section = heading.closest(".doc-section") ?? heading;
+    if (current && section.getBoundingClientRect().top > line + 1) break;
+    current = heading;
   }
+
+  return current;
+}
+
+function updateActiveTocItem(): void {
+  const current = pinnedHeading ?? findActiveHeading();
 
   document.querySelectorAll(".toc-item.active").forEach((el) => {
     el.classList.remove("active");
@@ -837,23 +905,16 @@ function setupAnchorLinks(): void {
 
     e.preventDefault();
 
-    // Expand any collapsed ancestor sections so the target is visible
-    let ancestor: Element | null = target.closest(".doc-section");
-    while (ancestor) {
-      const body = ancestor.querySelector(":scope > .section-body");
-      if (body?.classList.contains("collapsed")) {
-        body.classList.remove("collapsed");
-        ancestor.classList.remove("is-collapsed");
-        const toggle = ancestor.querySelector(":scope > .section-heading .section-toggle");
-        if (toggle) toggle.textContent = "\u25BC";
-      }
-      ancestor = ancestor.parentElement?.closest(".doc-section") ?? null;
+    const heading = target.closest<HTMLElement>(".section-heading");
+    if (heading) {
+      scrollToHeading(heading);
+      return;
     }
 
+    expandSections(target);
     target.scrollIntoView({ behavior: "smooth", block: "center" });
-    // Flash the target heading if it's a section heading
-    const heading = target.closest(".doc-section")?.querySelector(":scope > .section-heading") as HTMLElement | null;
-    flashHeading(heading || target);
+    const parentHeading = target.closest(".doc-section")?.querySelector<HTMLElement>(":scope > .section-heading");
+    flashHeading(parentHeading || (target as HTMLElement));
   });
 }
 
